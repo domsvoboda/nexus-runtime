@@ -1,0 +1,12 @@
+--- a/meson.build
++++ b/meson.build
+@@ -106,7 +106,8 @@
+   lib_gdi32        = vkd3d_compiler.find_library('gdi32')
+   lib_version      = vkd3d_compiler.find_library('version')
+   lib_pathcch      = vkd3d_compiler.find_library('pathcch')
+-  vkd3d_extra_libs = [ threads_dep, lib_version, lib_pathcch ]
++  lib_ntdll        = vkd3d_compiler.find_library('ntdll')
++  vkd3d_extra_libs = [ threads_dep, lib_version, lib_pathcch, lib_ntdll ]
+ else
+   error('Unknown platform')
+ endif

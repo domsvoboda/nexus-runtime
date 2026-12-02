@@ -36,3 +36,151 @@ index 7ce220f..ee0f489 100644
  RasterizerOrderedBuffer           {return KW_RASTERIZERORDEREDBUFFER;            }
  RasterizerOrderedStructuredBuffer {return KW_RASTERIZERORDEREDSTRUCTUREDBUFFER;  }
  RasterizerOrderedTexture1D        {return KW_RASTERIZERORDEREDTEXTURE1D;         }
+--- a/libs/vkd3d-shader/preproc.l
++++ b/libs/vkd3d-shader/preproc.l
+@@ -359,7 +359,7 @@
+     struct preproc_expansion *exp;
+     unsigned int i;
+ 
+-    if ((exp = preproc_get_top_expansion(ctx)) && exp->macro)
++    if ((exp = preproc_get_top_expansion(ctx)) && exp->macro && !exp->arguments_substituted)
+     {
+         for (i = 0; i < exp->macro->arg_count; ++i)
+         {
+@@ -375,21 +375,125 @@
+     vkd3d_string_buffer_printf(&text->text, "%s", string);
+ }
+ 
++static void preproc_stringify(struct preproc_ctx *ctx, struct vkd3d_string_buffer *buffer, const char *text);
++
++/* Form pasted tokens before rescanning the replacement list. Pasting directly
++ * into the final output skips expansion of the newly formed identifier. */
++static bool preproc_paste(struct vkd3d_string_buffer *out, const struct preproc_macro *macro,
++        struct preproc_text *args)
++{
++    struct preproc_expansion expansion = {0};
++    struct preproc_file file = {0};
++    struct preproc_ctx ctx = {0};
++    const struct preproc_text *previous_arg = NULL;
++    size_t previous_start = 0, i;
++    bool paste = false;
++    YYSTYPE value;
++    YYLTYPE location;
++    const char *text;
++    int token;
++
++    if (yylex_init_extra(&ctx, &ctx.scanner))
++        return false;
++    ctx.file_stack = &file;
++    ctx.file_count = 1;
++    file.buffer.location = macro->body.location;
++    ctx.expansion_stack = &expansion;
++    ctx.expansion_count = 1;
++    expansion.macro = macro;
++    expansion.arg_values = args;
++    expansion.buffer.location = macro->body.location;
++    expansion.buffer.lexer_buffer = yy_scan_bytes(macro->body.text.buffer,
++            macro->body.text.content_size, ctx.scanner);
++    while ((token = preproc_lexer_lex(&value, &location, ctx.scanner)))
++    {
++        text = yyget_text(ctx.scanner);
++        if (token == T_CONCAT)
++        {
++            if (previous_arg)
++            {
++                out->content_size = previous_start;
++                vkd3d_string_buffer_printf(out, "%s", previous_arg->text.buffer);
++            }
++            while (out->content_size && isspace((unsigned char)out->buffer[out->content_size - 1]))
++                --out->content_size;
++            previous_arg = NULL;
++            paste = true;
++            continue;
++        }
++        if (isspace((unsigned char)text[0]))
++        {
++            if (!paste)
++                vkd3d_string_buffer_printf(out, "%s", text);
++            continue;
++        }
++        if (!paste && out->content_size)
++            vkd3d_string_buffer_printf(out, " ");
++        previous_start = out->content_size;
++        previous_arg = NULL;
++        if (token == T_HASHSTRING)
++        {
++            preproc_stringify(&ctx, out, text);
++            paste = false;
++            continue;
++        }
++        if (token == T_IDENTIFIER || token == T_IDENTIFIER_PAREN)
++        {
++            for (i = 0; i < macro->arg_count; ++i)
++                if (!strcmp(text, macro->arg_names[i]))
++                {
++                    previous_arg = &args[i];
++                    break;
++                }
++        }
++        if (previous_arg)
++        {
++            text = previous_arg->text.buffer;
++            while (paste && isspace((unsigned char)*text))
++                ++text;
++        }
++        vkd3d_string_buffer_printf(out, "%s", text);
++        if (paste)
++            previous_arg = NULL;
++        paste = false;
++    }
++    yy_delete_buffer(expansion.buffer.lexer_buffer, ctx.scanner);
++    yylex_destroy(ctx.scanner);
++    return true;
++}
++
+ static bool preproc_push_expansion(struct preproc_ctx *ctx,
+         const struct preproc_text *text, const struct preproc_macro *macro, struct preproc_text *arg_values)
+ {
+     struct preproc_expansion *exp;
++    struct vkd3d_string_buffer pasted;
++    bool paste = macro && macro->arg_count && strstr(text->text.buffer, "##");
++
++    vkd3d_string_buffer_init(&pasted);
++    if (paste && !preproc_paste(&pasted, macro, arg_values))
++    {
++        vkd3d_string_buffer_cleanup(&pasted);
++        return false;
++    }
+ 
+     if (!vkd3d_array_reserve((void **)&ctx->expansion_stack, &ctx->expansion_stack_size,
+             ctx->expansion_count + 1, sizeof(*ctx->expansion_stack)))
++    {
++        vkd3d_string_buffer_cleanup(&pasted);
+         return false;
++    }
+     exp = &ctx->expansion_stack[ctx->expansion_count++];
+     exp->text = text;
+-    exp->buffer.lexer_buffer = yy_scan_bytes(text->text.buffer, text->text.content_size, ctx->scanner);
++    exp->buffer.lexer_buffer = yy_scan_bytes(paste ? pasted.buffer : text->text.buffer,
++            paste ? pasted.content_size : text->text.content_size, ctx->scanner);
++    vkd3d_string_buffer_cleanup(&pasted);
+     exp->buffer.location = text->location;
+     exp->buffer.eof = false;
+     exp->macro = macro;
+     exp->arg_values = arg_values;
++    /* Pasted bodies already had all parameter references substituted. Keep the
++     * macro for recursion suppression, but never substitute a pasted name twice. */
++    exp->arguments_substituted = paste;
+     TRACE("Expansion stack size is now %zu.\n", ctx->expansion_count);
+     return true;
+ }
+--- a/libs/vkd3d-shader/preproc.h
++++ b/libs/vkd3d-shader/preproc.h
+@@ -62,6 +62,7 @@
+     struct preproc_buffer buffer;
+     const struct preproc_text *text;
+     struct preproc_text *arg_values;
++    bool arguments_substituted;
+     /* Back-pointer to the macro, if this expansion a macro body. This is
+      * necessary so that argument tokens can be correctly replaced. */
+     const struct preproc_macro *macro;

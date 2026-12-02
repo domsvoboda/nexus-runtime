@@ -97,7 +97,7 @@ static void check_current(BOOL packaged)
     CHECK(IStorageItem_get_DateCreated(item,&created)==S_OK&&created.UniversalTime>0);
     CHECK(IStorageItem_IsOfType(item,StorageItemTypes_Folder,&is_folder)==S_OK&&is_folder);
     CHECK(IStorageItem_IsOfType(item,StorageItemTypes_File,&is_folder)==S_OK&&!is_folder);
-    CHECK(IStorageFolder_GetFileAsync(folder,NULL,&operation)==E_NOTIMPL&&operation==NULL);
+    CHECK(IStorageFolder_GetFileAsync(folder,NULL,&operation)==E_INVALIDARG&&operation==NULL);
     swprintf(file,ARRAYSIZE(file),L"%ls\\cache-probe.bin",expected);
     handle=CreateFileW(file,GENERIC_WRITE,0,NULL,CREATE_NEW,0,NULL);
     CHECK(handle!=INVALID_HANDLE_VALUE);
