@@ -22,12 +22,12 @@ export async function treeHash(root) {
   }
   await visit(root);return digest.digest('hex');
 }
-// Native gate names per distribution architecture. x86_64 keeps exactly its
-// twelve gates; arm64 needs the same two-ABI component/auth/user/store and
+// Native gate names per distribution architecture. ARM64 needs the same
+// two-ABI component/auth/user/store and
 // HTTP/media/graphics suites plus honesty and layout/prefix-load gates on a
 // native aarch64 host.
 export const nativeGates=Object.freeze({
-  x64:Object.freeze(['win64-component','win64-authentication','win64-user-contracts','win64-store','win32-component','win32-authentication','win32-user-contracts','win32-store','wine-native-contracts','http','media','graphics']),
+  x64:Object.freeze(['win64-component','win64-authentication','win64-user-contracts','win64-store','win32-component','win32-authentication','win32-user-contracts','win32-store','wine-native-contracts','http','media','graphics','uwp-corewindow']),
   arm64:Object.freeze(['arm64-layout','arm64-prefix-boot','arm64-load-aarch64','arm64-load-x86_64','arm64-load-i386',...['win64','win32'].flatMap(abi=>['component','authentication','user-contracts','store'].map(gate=>abi+'-'+gate)),'arm64-http','arm64-media','arm64-graphics']),
 });
 export function gateNames(arch){

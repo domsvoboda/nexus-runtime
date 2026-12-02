@@ -1,0 +1,62 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# The launcher supplies a verified prepared Proton session and persistent prefix.
+# Package activation and dependency paths remain backend-owned.
+set -eu
+: "${NEXUS_UWP_RUNNER:?Missing prepared UWP runner}"
+case "$NEXUS_UWP_RUNNER" in /*) ;; *) echo 'UWP runner must be absolute' >&2; exit 2;; esac
+# The assembled DXVK includes the verified CoreWindow implementation.
+# Use its conservative descriptor-set path by default for packaged UWP sessions.
+# Explicit user choices still win; GDK never enters this adapter.
+: "${PROTON_USE_WINED3D:=0}"
+: "${DXVK_CONFIG:=dxvk.enableDescriptorBuffer = False}"
+export PROTON_USE_WINED3D DXVK_CONFIG
+export WINEDLLOVERRIDES="xgameruntime=b;winhttp=b;libnghttp2=n${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}"
+# The backend sets the working directory to the validated application root.
+# Windows protects that location from writes by the running package.
+if [ "${WINE_APPX_LAUNCH_MODE:-}" = normal ]; then
+    if [ ! -f AppxManifest.xml ]; then
+        printf '%s\n' 'The UWP package manifest is missing from the application directory.' >&2
+        exit 1
+    fi
+    if ! command -v bwrap >/dev/null 2>&1; then
+        printf '%s\n' 'Bubblewrap is required to launch a UWP package with a read-only installation.' >&2
+        exit 127
+    fi
+    app_root=$(pwd -P)
+    set -- -- "$NEXUS_UWP_RUNNER" "$@"
+
+    # The root bind is nodev. Restore basic devices and the GPU nodes.
+    for device in /dev/null /dev/zero /dev/full /dev/random /dev/urandom \
+        /dev/dri/renderD* /dev/nvidia[0-9]* /dev/nvidiactl /dev/nvidia-modeset; do
+        if [ -c "$device" ]; then
+            set -- --dev-bind-try "$device" "$device" "$@"
+        fi
+    done
+
+    # Wine also opens controller devices directly. Use udev's classification
+    # to limit the additional bindings to game controllers.
+    if command -v udevadm >/dev/null 2>&1; then
+        is_game_controller()
+        {
+            [ -c "$1" ] && udevadm info --query=property --name="$1" 2>/dev/null |
+                grep -qx 'ID_INPUT_JOYSTICK=1'
+        }
+        for device in /dev/input/event*; do
+            if is_game_controller "$device"; then
+                set -- --dev-bind-try "$device" "$device" "$@"
+            fi
+        done
+        for device in /dev/hidraw*; do
+            [ -c "$device" ] || continue
+            for event in "/sys/class/hidraw/${device##*/}/device/input"/input*/event*; do
+                if is_game_controller "/dev/input/${event##*/}"; then
+                    set -- --dev-bind-try "$device" "$device" "$@"
+                    break
+                fi
+            done
+        done
+    fi
+    exec bwrap --bind / / --ro-bind "$app_root" "$app_root" "$@"
+fi
+exec "$NEXUS_UWP_RUNNER" "$@"

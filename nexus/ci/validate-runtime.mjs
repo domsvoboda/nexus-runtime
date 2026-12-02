@@ -65,6 +65,7 @@ try{
       if(r.status!==0||r.error||r.signal)throw Error('Synthetic HTTP prefix failed to drain');
     }
   }
+  await execute('uwp-corewindow',process.execPath,[project+'/runtime-tests/run-uwp-corewindow.mjs',runtime,work+'/uwp-corewindow']);
   validateGateResults(proof.results);
   if(await fileHash(output+'/built.json')!==proof.builtSha256||await treeHash(runtime)!==proof.treeSha256)throw Error('Runtime changed during validation');
   async function bind(directory){for(const entry of await fs.readdir(directory,{withFileTypes:true})){

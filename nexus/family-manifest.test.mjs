@@ -42,6 +42,18 @@ test('family manifest inventories actual payload and exact template mapping with
  await assert.rejects(fs.access(path.join(root,'current.json')));
  await assert.rejects(writeFamilyManifest(root,x64Identity),/already exists/);
 }));
+test('a Standard runtime advertising UWP must inventory an executable session entry',()=>fixture(async (root,metadata)=>{
+ const entry='files/share/xodus-nexus/compat/uwp-run';
+ await fs.writeFile(path.join(root,'XODUS_NEXUS_PATCH.json'),JSON.stringify({...metadata,features:['uwp-launch-session-v1']}));
+ await assert.rejects(writeFamilyManifest(root,x64Identity),/Managed UWP session entry/);
+ await fs.writeFile(path.join(root,entry),'#!/bin/sh\n');
+ await assert.rejects(writeFamilyManifest(root,x64Identity),{code:'EACCES'});
+ await fs.chmod(path.join(root,entry),0o755);
+ await writeFamilyManifest(root,x64Identity);
+ const manifest=JSON.parse(await fs.readFile(path.join(root,'nexus-family.json'),'utf8'));
+ assert.equal(manifest.files[entry],await fileHash(path.join(root,entry)));
+}));
+
 test('staged SDK notices are inventoried before the managed family manifest',()=>fixture(async root=>{
  await stageSdkNotices(root,project);
  await assert.rejects(fs.access(path.join(root,'nexus-family.json')));
