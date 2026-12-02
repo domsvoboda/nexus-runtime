@@ -1,0 +1,455 @@
+diff --git a/src/dxgi/dxgi.def b/src/dxgi/dxgi.def
+index c550957..35f4a73 100644
+--- a/src/dxgi/dxgi.def
++++ b/src/dxgi/dxgi.def
+@@ -1,5 +1,6 @@
+ LIBRARY DXGI.DLL
+ EXPORTS  
++    __wine_dxgi_composition_window
+     CreateDXGIFactory @9
+     CreateDXGIFactory1 @10
+     CreateDXGIFactory2 @11
+diff --git a/src/dxgi/dxgi_factory.cpp b/src/dxgi/dxgi_factory.cpp
+index d89409e..a489408 100644
+--- a/src/dxgi/dxgi_factory.cpp
++++ b/src/dxgi/dxgi_factory.cpp
+@@ -9,6 +9,123 @@
+ 
+ namespace dxvk {
+ 
++  // Public Windows.UI.Core interop ABI, also exposed by Wine's CoreWindow.
++  struct CoreWindowInterop : IUnknown {
++    virtual HRESULT STDMETHODCALLTYPE get_WindowHandle(HWND* hwnd) = 0;
++    virtual HRESULT STDMETHODCALLTYPE put_MessageHandled(BYTE handled) = 0;
++  };
++
++  static const GUID coreWindowInteropId = {
++    0x45d64a29, 0xa63e, 0x4cb6, { 0xb4, 0x98, 0x57, 0x81, 0xd2, 0x98, 0xcb, 0x4f }
++  };
++
++
++  // Wine's XAML panel attaches this HWND through __wine_dxgi_composition_window.
++  // Give the child its own message pump: rendering and XAML run on other threads.
++  static dxvk::mutex compositionClassMutex;
++
++  struct CompositionWindowRequest {
++    HANDLE ready;
++    UINT width, height;
++    HWND window;
++    DWORD error;
++    HMODULE module;
++  };
++
++  static LRESULT CALLBACK compositionWindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
++    // Existing Wine independent-input ABI, shared with its builtin DXGI route.
++    if (message == WM_APP + 0x4a0) {
++      if (wparam == 0)
++        return GetCapture() == window ? S_OK : S_FALSE;
++      if (wparam == 1) {
++        SetCapture(window);
++        return GetCapture() == window ? S_OK : HRESULT_FROM_WIN32(ERROR_ACCESS_DENIED);
++      }
++      if (wparam == 2)
++        return GetCapture() != window ? S_FALSE : ReleaseCapture() ? S_OK : HRESULT_FROM_WIN32(ERROR_ACCESS_DENIED);
++      return E_INVALIDARG;
++    }
++    HWND input = HWND(GetPropW(window, L"WineIndependentInputWindow"));
++    if (input && ((message >= WM_MOUSEFIRST && message <= WM_MOUSELAST) || message == WM_MOUSELEAVE))
++      PostMessageW(input, message, wparam, lparam);
++    if (input && message == WM_CAPTURECHANGED) {
++      POINT point;
++      if (GetCursorPos(&point) && ScreenToClient(window, &point))
++        PostMessageW(input, message, 0, MAKELPARAM(point.x, point.y));
++    }
++    if (message == WM_SETCURSOR && GetPropW(window, L"WineIndependentInputCursorHidden")) {
++      SetCursor(nullptr);
++      return TRUE;
++    }
++    if (message == WM_CLOSE) {
++      DestroyWindow(window);
++      return 0;
++    }
++    if (message == WM_DESTROY) {
++      PostQuitMessage(0);
++      return 0;
++    }
++    return DefWindowProcW(window, message, wparam, lparam);
++  }
++
++  static DWORD WINAPI compositionWindowThread(void* argument) {
++    auto request = static_cast<CompositionWindowRequest*>(argument);
++    HMODULE module = request->module;
++    WNDCLASSW cls = { };
++    cls.lpfnWndProc = compositionWindowProc;
++    cls.hInstance = module;
++    cls.lpszClassName = L"DxvkXamlCompositionWindow";
++    HWND window;
++    {
++      std::lock_guard<dxvk::mutex> lock(compositionClassMutex);
++      RegisterClassW(&cls);
++      window = CreateWindowExW(0, cls.lpszClassName, L"", WS_POPUP,
++        0, 0, request->width, request->height, nullptr, nullptr, module, nullptr);
++    }
++    request->window = window;
++    request->error = window ? ERROR_SUCCESS : GetLastError();
++    SetEvent(request->ready);
++    // The caller's stack request is no longer accessible after signaling.
++    MSG message;
++    while (window && GetMessageW(&message, nullptr, 0, 0) > 0) {
++      TranslateMessage(&message);
++      DispatchMessageW(&message);
++    }
++    {
++      std::lock_guard<dxvk::mutex> lock(compositionClassMutex);
++      UnregisterClassW(cls.lpszClassName, module);
++    }
++    FreeLibraryAndExitThread(module, 0);
++  }
++
++  static HRESULT createCompositionWindow(UINT width, UINT height, HWND* window) {
++    CompositionWindowRequest request = { };
++    request.width = width;
++    request.height = height;
++    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
++        reinterpret_cast<LPCWSTR>(compositionWindowProc), &request.module))
++      return HRESULT_FROM_WIN32(GetLastError());
++    request.ready = CreateEventW(nullptr, FALSE, FALSE, nullptr);
++    if (!request.ready) {
++      HRESULT hr = HRESULT_FROM_WIN32(GetLastError());
++      FreeLibrary(request.module);
++      return hr;
++    }
++    HANDLE thread = CreateThread(nullptr, 0, compositionWindowThread, &request, 0, nullptr);
++    if (!thread) {
++      HRESULT hr = HRESULT_FROM_WIN32(GetLastError());
++      CloseHandle(request.ready);
++      FreeLibrary(request.module);
++      return hr;
++    }
++    WaitForSingleObject(request.ready, INFINITE);
++    *window = request.window;
++    HRESULT hr = request.window ? S_OK : HRESULT_FROM_WIN32(request.error);
++    CloseHandle(request.ready);
++    CloseHandle(thread);
++    return hr;
++  }
++
+   static Singleton<DxvkInstance>   g_dxvkInstance;
+   static Singleton<DxgiOptions>    g_dxgiOptions;
+ 
+@@ -274,8 +391,23 @@ namespace dxvk {
+           IDXGISwapChain1**     ppSwapChain) {
+     InitReturnPtr(ppSwapChain);
+     
+-    Logger::err("DxgiFactory::CreateSwapChainForCoreWindow: Not implemented");
+-    return E_NOTIMPL;
++    if (!pDevice || !pWindow || !pDesc || !ppSwapChain)
++      return DXGI_ERROR_INVALID_CALL;
++
++    if (pDesc->SwapEffect != DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL
++     && pDesc->SwapEffect != DXGI_SWAP_EFFECT_FLIP_DISCARD)
++      return DXGI_ERROR_INVALID_CALL;
++
++    Com<CoreWindowInterop> interop;
++    if (FAILED(pWindow->QueryInterface(coreWindowInteropId, reinterpret_cast<void**>(&interop))))
++      return DXGI_ERROR_INVALID_CALL;
++
++    HWND window = nullptr;
++    if (FAILED(interop->get_WindowHandle(&window)) || !wsi::isWindow(window))
++      return DXGI_ERROR_INVALID_CALL;
++
++    return CreateSwapChainBase(pDevice, window, pDesc, nullptr,
++      pRestrictToOutput, ppSwapChain, pWindow);
+   }
+   
+   
+@@ -286,15 +418,37 @@ namespace dxvk {
+           IDXGISwapChain1**     ppSwapChain) {
+     InitReturnPtr(ppSwapChain);
+ 
+-    if (!m_options->enableDummyCompositionSwapchain) {
+-      Logger::err("DxgiFactory::CreateSwapChainForComposition: Not implemented");
+-      return E_NOTIMPL;
+-    }
++    if (!pDevice || !pDesc || !ppSwapChain)
++      return DXGI_ERROR_INVALID_CALL;
+ 
+-    Logger::warn("DxgiFactory::CreateSwapChainForComposition: Creating dummy swap chain");
++    // Retain upstream dummy descriptors, including scaling/effects that are
++    // intentionally unavailable on the real XAML composition route below.
++    if (m_options->enableDummyCompositionSwapchain)
++      return CreateSwapChainBase(pDevice, nullptr, pDesc, nullptr,
++        pRestrictToOutput, ppSwapChain);
++
++    if (!pDesc->Width || !pDesc->Height || pDesc->Scaling != DXGI_SCALING_STRETCH
++     || pDesc->SwapEffect != DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL
++     || pDesc->SampleDesc.Count != 1 || pDesc->SampleDesc.Quality)
++      return DXGI_ERROR_INVALID_CALL;
+ 
+-    return CreateSwapChainBase(pDevice,
+-      nullptr, pDesc, nullptr, pRestrictToOutput, ppSwapChain);
++    HWND window = nullptr;
++    HRESULT hr = createCompositionWindow(pDesc->Width, pDesc->Height, &window);
++    if (FAILED(hr))
++      return hr;
++
++    hr = CreateSwapChainBase(pDevice, window, pDesc, nullptr,
++      pRestrictToOutput, ppSwapChain, nullptr, true);
++    if (SUCCEEDED(hr)) {
++      hr = (*ppSwapChain)->SetPrivateData(compositionWindowId, sizeof(window), &window);
++      if (FAILED(hr)) {
++        (*ppSwapChain)->Release();
++        *ppSwapChain = nullptr;
++      }
++    }
++    if (FAILED(hr))
++      PostMessageW(window, WM_CLOSE, 0, 0);
++    return hr;
+   }
+   
+   
+@@ -527,7 +681,9 @@ namespace dxvk {
+     const DXGI_SWAP_CHAIN_DESC1* pDesc,
+     const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* pFullscreenDesc,
+           IDXGIOutput*          pRestrictToOutput,
+-          IDXGISwapChain1**     ppSwapChain) {
++          IDXGISwapChain1**     ppSwapChain,
++          IUnknown*             pCoreWindow,
++          bool                  composition) {
+     // Make sure the back buffer size is not zero
+     DXGI_SWAP_CHAIN_DESC1 desc = *pDesc;
+ 
+@@ -567,7 +723,7 @@ namespace dxvk {
+         return hr;
+       }
+ 
+-      frontendSwapChain = new DxgiSwapChain(this, presenter.ptr(), hWnd, &desc, &fsDesc, pDevice);
++      frontendSwapChain = new DxgiSwapChain(this, presenter.ptr(), hWnd, &desc, &fsDesc, pDevice, pCoreWindow, composition);
+     } else {
+       Logger::err("DXGI: CreateSwapChainForHwnd: Unsupported device type");
+       return DXGI_ERROR_UNSUPPORTED;
+diff --git a/src/dxgi/dxgi_factory.h b/src/dxgi/dxgi_factory.h
+index d6a6808..01b48d6 100644
+--- a/src/dxgi/dxgi_factory.h
++++ b/src/dxgi/dxgi_factory.h
+@@ -214,7 +214,9 @@ namespace dxvk {
+       const DXGI_SWAP_CHAIN_DESC1* pDesc,
+       const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* pFullscreenDesc,
+             IDXGIOutput*          pRestrictToOutput,
+-            IDXGISwapChain1**     ppSwapChain);
++            IDXGISwapChain1**     ppSwapChain,
++            IUnknown*             pCoreWindow = nullptr,
++            bool                  composition = false);
+   };
+   
+ }
+diff --git a/src/dxgi/dxgi_main.cpp b/src/dxgi/dxgi_main.cpp
+index 158a3c0..895cd77 100644
+--- a/src/dxgi/dxgi_main.cpp
++++ b/src/dxgi/dxgi_main.cpp
+@@ -1,5 +1,6 @@
+ #include "dxgi_factory.h"
+ #include "dxgi_include.h"
++#include "dxgi_swapchain.h"
+ 
+ namespace dxvk {
+   
+@@ -22,6 +23,22 @@ namespace dxvk {
+ }
+ 
+ extern "C" {
++  DLLEXPORT HRESULT __stdcall __wine_dxgi_composition_window(IUnknown* object, HWND* window) {
++    if (!window) return E_INVALIDARG;
++    *window = nullptr;
++    if (!object) return E_INVALIDARG;
++    dxvk::Com<IDXGISwapChain1> swapchain;
++    if (FAILED(object->QueryInterface(__uuidof(IDXGISwapChain1), reinterpret_cast<void**>(&swapchain))))
++      return E_NOINTERFACE;
++    UINT size = sizeof(*window);
++    HRESULT hr = swapchain->GetPrivateData(dxvk::compositionWindowId, &size, window);
++    if (FAILED(hr) || size != sizeof(*window) || !IsWindow(*window)) {
++      *window = nullptr;
++      return E_INVALIDARG;
++    }
++    return S_OK;
++  }
++
+   DLLEXPORT HRESULT __stdcall CreateDXGIFactory2(UINT Flags, REFIID riid, void **ppFactory) {
+     dxvk::Logger::warn("CreateDXGIFactory2: Ignoring flags");
+     return dxvk::createDxgiFactory(Flags, riid, ppFactory);
+diff --git a/src/dxgi/dxgi_swapchain.cpp b/src/dxgi/dxgi_swapchain.cpp
+index 71e69f9..e43e5b8 100644
+--- a/src/dxgi/dxgi_swapchain.cpp
++++ b/src/dxgi/dxgi_swapchain.cpp
+@@ -14,9 +14,13 @@ namespace dxvk {
+           HWND                        hWnd,
+     const DXGI_SWAP_CHAIN_DESC1*      pDesc,
+     const DXGI_SWAP_CHAIN_FULLSCREEN_DESC*  pFullscreenDesc,
+-          IUnknown*                   pDevice)
++          IUnknown*                   pDevice,
++          IUnknown*                   pCoreWindow,
++          bool                        composition)
+   : m_factory   (pFactory),
++    m_coreWindow(pCoreWindow),
+     m_window    (hWnd),
++    m_composition(composition),
+     m_desc      (*pDesc),
+     m_descFs    (*pFullscreenDesc),
+     m_presentId (0u),
+@@ -64,6 +68,9 @@ namespace dxvk {
+     if (!m_descFs.Windowed)
+       RestoreDisplayMode(m_monitor);
+ 
++    if (m_composition)
++      PostMessageW(m_window, WM_CLOSE, 0, 0);
++
+     // Decouple swap chain from monitor if necessary
+     DXGI_VK_MONITOR_DATA* monitorInfo = nullptr;
+     
+@@ -131,7 +138,7 @@ namespace dxvk {
+   HRESULT STDMETHODCALLTYPE DxgiSwapChain::GetContainingOutput(IDXGIOutput** ppOutput) {
+     InitReturnPtr(ppOutput);
+     
+-    if (!wsi::isWindow(m_window))
++    if (m_composition || !wsi::isWindow(m_window))
+       return DXGI_ERROR_INVALID_CALL;
+     
+     Com<IDXGIOutput1> output;
+@@ -163,7 +170,7 @@ namespace dxvk {
+     pDesc->SampleDesc           = m_desc.SampleDesc;
+     pDesc->BufferUsage          = m_desc.BufferUsage;
+     pDesc->BufferCount          = m_desc.BufferCount;
+-    pDesc->OutputWindow         = m_window;
++    pDesc->OutputWindow         = m_coreWindow || m_composition ? nullptr : m_window;
+     pDesc->Windowed             = m_descFs.Windowed;
+     pDesc->SwapEffect           = m_desc.SwapEffect;
+     pDesc->Flags                = m_desc.Flags;
+@@ -256,6 +263,32 @@ namespace dxvk {
+       pStats->SyncRefreshCount = monitorData->FrameStats.SyncRefreshCount + computeRefreshCount(t0, t1, refreshPeriod);
+
+       ReleaseMonitorData();
++    } else if (m_coreWindow) {
++      // A CoreWindow can be on an output that the rendering adapter does not
++      // enumerate. Use its current display mode to estimate vblank timing.
++      wsi::WsiMode mode = { };
++      if (wsi::getCurrentDisplayMode(wsi::getWindowMonitor(m_window), &mode)
++       && mode.refreshRate.numerator && mode.refreshRate.denominator) {
++        const int64_t frequency = dxvk::high_resolution_clock::get_frequency();
++        const int64_t period = (frequency * mode.refreshRate.denominator
++          + mode.refreshRate.numerator / 2) / mode.refreshRate.numerator;
++
++        if (period > 0) {
++          // Continue the same counter when the reported display mode changes.
++          if (m_fallbackRefreshPeriod && m_fallbackRefreshPeriod != period) {
++            m_fallbackRefreshBase += uint32_t((t1Counter - m_fallbackRefreshOrigin) / m_fallbackRefreshPeriod);
++            m_fallbackRefreshOrigin = t1Counter;
++            m_frameStatisticsDisjoint = true;
++          }
++
++          m_fallbackRefreshPeriod = period;
++          const int64_t syncRefresh = (t1Counter - m_fallbackRefreshOrigin) / period;
++          const int64_t presentRefresh = std::max<int64_t>(0, frameStatistics.PresentQPCTime - m_fallbackRefreshOrigin) / period;
++          pStats->SyncRefreshCount = m_fallbackRefreshBase + uint32_t(syncRefresh);
++          pStats->SyncQPCTime.QuadPart = m_fallbackRefreshOrigin + syncRefresh * period;
++          pStats->PresentRefreshCount = m_fallbackRefreshBase + uint32_t(presentRefresh);
++        }
++      }
+     }
+
+     // Docs say that DISJOINT is returned on the first call and around
+@@ -301,7 +334,9 @@ namespace dxvk {
+     if (pHwnd == nullptr)
+       return E_INVALIDARG;
+     
+-    *pHwnd = m_window;
++    *pHwnd = m_coreWindow || m_composition ? nullptr : m_window;
++    if (m_coreWindow || m_composition)
++      return DXGI_ERROR_INVALID_CALL;
+     return S_OK;
+   }
+   
+@@ -311,8 +346,10 @@ namespace dxvk {
+           void**                    ppUnk) {
+     InitReturnPtr(ppUnk);
+     
+-    Logger::err("DxgiSwapChain::GetCoreWindow: Not implemented");
+-    return E_NOTIMPL;
++    if (!ppUnk || !m_coreWindow)
++      return DXGI_ERROR_INVALID_CALL;
++
++    return m_coreWindow->QueryInterface(refiid, ppUnk);
+   }
+   
+   
+@@ -471,7 +508,7 @@ namespace dxvk {
+   HRESULT STDMETHODCALLTYPE DxgiSwapChain::ResizeTarget(const DXGI_MODE_DESC* pNewTargetParameters) {
+     std::lock_guard<dxvk::recursive_mutex> lock(m_lockWindow);
+ 
+-    if (!pNewTargetParameters)
++    if (m_coreWindow || m_composition || !pNewTargetParameters)
+       return DXGI_ERROR_INVALID_CALL;
+     
+     if (!wsi::isWindow(m_window))
+@@ -531,6 +568,12 @@ namespace dxvk {
+           IDXGIOutput*  pTarget) {
+     std::lock_guard<dxvk::recursive_mutex> lock(m_lockWindow);
+ 
++    if (m_composition)
++      return DXGI_ERROR_INVALID_CALL;
++
++    if (Fullscreen && m_coreWindow)
++      return DXGI_ERROR_NOT_CURRENTLY_AVAILABLE;
++
+     if (!Fullscreen && pTarget)
+       return DXGI_ERROR_INVALID_CALL;
+ 
+diff --git a/src/dxgi/dxgi_swapchain.h b/src/dxgi/dxgi_swapchain.h
+index c8da01d..d3b2d25 100644
+--- a/src/dxgi/dxgi_swapchain.h
++++ b/src/dxgi/dxgi_swapchain.h
+@@ -17,6 +17,10 @@
+ 
+ namespace dxvk {
+   
++  inline const GUID compositionWindowId = {
++    0x88b2c731, 0xd418, 0x4b04, {0xa0, 0xa9, 0xb1, 0x23, 0x56, 0x18, 0x99, 0xef}
++  };
++
+   class DxgiDevice;
+   class DxgiFactory;
+   class DxgiOutput;
+@@ -31,7 +35,9 @@ namespace dxvk {
+             HWND                        hWnd,
+       const DXGI_SWAP_CHAIN_DESC1*      pDesc,
+       const DXGI_SWAP_CHAIN_FULLSCREEN_DESC*  pFullscreenDesc,
+-            IUnknown*                   pDevice);
++            IUnknown*                   pDevice,
++            IUnknown*                   pCoreWindow,
++            bool                        composition);
+     
+     ~DxgiSwapChain();
+     
+@@ -182,11 +188,13 @@ namespace dxvk {
+     dxvk::mutex                     m_lockBuffer;
+ 
+     Com<DxgiFactory>                m_factory;
++    Com<IUnknown>                   m_coreWindow;
+     Com<IDXGIAdapter>               m_adapter;
+     Com<IDXGIOutput1>               m_target;
+     Com<IDXGIVkMonitorInfo>         m_monitorInfo;
+     
+     HWND                            m_window;
++    bool m_composition;
+     DXGI_SWAP_CHAIN_DESC1           m_desc;
+     DXGI_SWAP_CHAIN_FULLSCREEN_DESC m_descFs;
+     UINT                            m_presentId;
+@@ -200,6 +208,9 @@ namespace dxvk {
+     HMONITOR                        m_monitor;
+     bool                            m_monitorHasOutput = true;
+     bool                            m_frameStatisticsDisjoint = true;
++    int64_t                         m_fallbackRefreshPeriod = 0;
++    int64_t                         m_fallbackRefreshOrigin = 0;
++    uint32_t                        m_fallbackRefreshBase = 0;
+     wsi::DxvkWindowState            m_windowState;
+
+     double                          m_frameRateOption = 0.0;

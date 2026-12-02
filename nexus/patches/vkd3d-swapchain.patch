@@ -1,0 +1,70 @@
+--- a/libs/vkd3d/swapchain.c
++++ b/libs/vkd3d/swapchain.c
+@@ -22,6 +22,10 @@
+ #include "vkd3d_win32.h"
+ #endif
+ #include "vkd3d_private.h"
++
++#ifdef _WIN32
++extern BOOLEAN WINAPI RtlDllShutdownInProgress(void);
++#endif
+ #include "vkd3d_timestamp_profiler.h"
+
+ static inline bool vkd3d_swapchain_present_mode_parse(const char *string, VkPresentModeKHR *present_mode)
+@@ -641,6 +645,12 @@
+
+     if (!refcount)
+     {
++#ifdef _WIN32
++        /* Process exit stops submission threads before it calls DLL detach.
++         * Let the OS reclaim the swapchain rather than wait for a dead thread. */
++        if (RtlDllShutdownInProgress())
++            return 0;
++#endif
+         /* Calling this from the submission thread will result in a deadlock, so
+          * drain the swapchain queue now. */
+         dxgi_vk_swap_chain_drain_queue(chain);
+@@ -1824,6 +1834,30 @@
+         ERR("Failed to initialize swapchain pipeline.\n");
+ }
+
++static bool dxgi_vk_swap_chain_use_static_present_modes(const struct dxgi_vk_swap_chain *chain)
++{
++#ifdef _WIN32
++    /* Wine prefixes imported XDG variables to keep them out of the Win32 namespace. */
++    const char *session_type_var = "WINE_HOST_XDG_SESSION_TYPE";
++#else
++    const char *session_type_var = "XDG_SESSION_TYPE";
++#endif
++    const struct vkd3d_physical_device_info *info = &chain->queue->device->device_info;
++    char session_type[16];
++
++    if (VKD3D_CONFIG_FLAG_IS_SET(SKIP_DRIVER_WORKAROUNDS) ||
++            info->vulkan_1_2_properties.driverID != VK_DRIVER_ID_NVIDIA_PROPRIETARY ||
++            info->properties2.properties.driverVersion != VKD3D_DRIVER_VERSION_MAKE_NV(620, 73, 4))
++        return false;
++
++    /* Mixing FIFO and IMMEDIATE in one swapchain can stall NVIDIA X11
++     * presentation in an Xorg session. Keep present fences and honor the requested sync interval
++     * through the normal swapchain recreation path. */
++    /* The desktop session type scopes this workaround to Xorg. */
++    return vkd3d_get_env_var(session_type_var, session_type, sizeof(session_type)) &&
++            !strcmp(session_type, "x11");
++}
++
+ static bool dxgi_vk_swap_chain_find_compatible_unlocked_present_mode(
+         struct dxgi_vk_swap_chain *chain,
+         VkPresentModeKHR *vk_present_mode,
+@@ -1841,6 +1875,12 @@
+     /* swapchain maintenance implies surface maintenance */
+     if (!chain->swapchain_maintenance1)
+         return false;
++
++    if (dxgi_vk_swap_chain_use_static_present_modes(chain))
++    {
++        INFO("Using static swapchain present modes on NVIDIA 620.73.04 in an Xorg session.\n");
++        return false;
++    }
+
+     surface_info2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SURFACE_INFO_2_KHR;
+     surface_info2.pNext = NULL;
