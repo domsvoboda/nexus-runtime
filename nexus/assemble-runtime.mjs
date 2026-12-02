@@ -11,6 +11,7 @@ import {verifyRuntimeDependencies} from './runtime-dependency-sources.mjs';
 import {noticeModuleInventory,verifySourceNotices,stageSourceNotices} from './source-notices.mjs';
 import {stageSdkNotices,sdkNoticeNames} from './sdk-notices.mjs';
 import {stageNativeTextEntry} from './native-text-entry.mjs';
+import {stageUwpLaunch} from './uwp-launch.mjs';
 import {verifyRuntimePayload} from './runtime-payload-contract.mjs';
 export async function assembleRuntime({work,build,redist,source,wine,aux,output,name,inputs,graph,auxiliary,lockHash,target=targets.x86_64,localBuild=false,espeakNotices}){
 const proton={requiresBackendVersion:inputs.requiresBackendVersion};
@@ -42,6 +43,7 @@ for(const name of ['PlayFabGameSave.dll','gaming-services-version.exe','wine-lau
   }else await fs.writeFile(path.join(compat,name),bytes,{flag:'wx'});
 }
 const registrationSha256=await buildPackageRegistration(wine,path.join(compat,'package-registration.exe'));
+await stageUwpLaunch(compat,target.name);
 // Every target ships the pinned vkd3d shader DLL (ARM64X on ARM64). The HLSL
 // keyword feature stays x86_64-only until ARM64 runs its contract probe.
 const prefixComponents=['kernelbase.dll','xgameruntime.dll','winhttp.dll','mscoree.dll','windows.web.dll','twinapi.appcore.dll','libnghttp2.dll','libvkd3d-shader-1.dll','d3d8.dll','d3d9.dll','d3d10core.dll','d3d11.dll','dxgi.dll'];
@@ -51,6 +53,13 @@ for(const name of prefixComponents){
   components[name]=sha256(bytes);
   const dest=path.join(files,'share',target.prefix,'drive_c/windows/system32',name);
   const temporary=dest+'.nexus-runtime';await fs.writeFile(temporary,bytes,{flag:'wx'});await fs.rename(temporary,dest);
+}
+if(target.name==='x86_64'){
+  const dest=path.join(files,'share',target.prefix,'drive_c/windows/syswow64/libnghttp2.dll');
+  const bytes=await fs.readFile(path.join(files,'lib/wine/i386-windows/libnghttp2.dll'));
+  const temporary=dest+'.nexus-runtime';
+  await fs.writeFile(temporary,bytes,{flag:'wx'});
+  await fs.rename(temporary,dest);
 }
 const nativeTextEntry=await stageNativeTextEntry(files,target);
 if(nativeTextEntry){
@@ -80,10 +89,21 @@ metadata.sourceGraph=graph;
 metadata.packageRegistration={schema:1,sha256:registrationSha256,provider:'WineVerifiedXvd-v1'};
 metadata.runtimeDependencies=await verifyRuntimeDependencies(files,inputs[target.sdk]);
 metadata.features.push('verified-package-registration-v1');
-const capabilities=(await moduleCapabilities(path.join(wine,'dlls/xgameruntime')))
-  .filter(feature=>target.name==='x86_64'||feature!==cloudSaveDisable);
-if(capabilities.includes(cloudSaveDisable))await assertCloudSaveLoaders(files);
-metadata.features.push(...capabilities);
+const moduleFeatures=(await moduleCapabilities(path.join(wine,'dlls/xgameruntime')))
+  .filter(feature=>target.name==='x86_64'||(feature!==cloudSaveDisable&&feature!=='uwp-cloud-saves-v1'));
+if(moduleFeatures.includes(cloudSaveDisable))await assertCloudSaveLoaders(files);
+if(target.name==='x86_64'){
+  metadata.features.push('uwp-launch-session-v1','uwp-appx-launch-mode-v1','uwp-store-identity-v1','winrt-popups-v1','xboxlive-local-device-address-v1');
+  if(moduleFeatures.includes('uwp-cloud-saves-v1')){
+    const bridge=await fs.readFile(path.join(wine,'dlls/windows.gaming.xboxlive.storage/nexus_legacy_gamesave.h'));
+    const provider=await fs.readFile(path.join(wine,'dlls/xgameruntime/include/nexus/legacy-gamesave.h'));
+    if(!bridge.equals(provider))throw Error('UWP save bridge ABI mismatch');
+    for(const arch of target.peArchitectures)
+      if(!(await fs.stat(path.join(files,'lib/wine',arch+'-windows/windows.gaming.xboxlive.storage.dll'))).isFile())
+        throw Error('UWP save bridge DLL is missing: '+arch);
+  }
+}
+metadata.features.push(...moduleFeatures);
 // `components` are the primary PE directory's checksums; arm64 launchers look
 // them up by PE directory, so a non-x86_64 target names its directory too.
 if(target.name!=='x86_64')Object.assign(metadata,{targetArchitecture:target.name,binDirectory:target.bin,defaultPrefix:target.prefix,auxiliaryToolchain:auxiliary.toolchain,componentsByArch:{[target.primaryPe+'-windows']:components}});

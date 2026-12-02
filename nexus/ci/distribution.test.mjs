@@ -146,7 +146,7 @@ test('packaging rejects all non-main and untrusted contexts before accessing a c
   }
 });
 test('all twelve native gate identities must pass in exact order without omissions',()=>{
-  const names=['win64-component','win64-authentication','win64-user-contracts','win64-store','win32-component','win32-authentication','win32-user-contracts','win32-store','wine-native-contracts','http','media','graphics'];
+  const names=['win64-component','win64-authentication','win64-user-contracts','win64-store','win32-component','win32-authentication','win32-user-contracts','win32-store','wine-native-contracts','http','media','graphics','uwp-corewindow'];
   const values=names.map(name=>({name,status:0,signal:null,sha256:'a'.repeat(64)}));validateGateResults(values);
   assert.throws(()=>validateGateResults(values.slice(1)));
   for(const change of [{status:1},{signal:'SIGTERM'},{error:'timeout'},{name:'win64-component'},{sha256:'invalid'}]){
@@ -165,7 +165,7 @@ test('ARM64 packager gates are the exact sixteen native gates and x64 keeps twel
   const altered=structuredClone(values);altered[15].status=1;assert.throws(()=>validateGateResults(altered,'arm64'));
   // The x86_64 names cannot be reused as an ARM64 proof and vice versa.
   assert.throws(()=>validateGateResults(values.slice(5,17),'arm64'));
-  assert.equal(gateNames('x64').length,12);
+  assert.equal(gateNames('x64').length,13);
   assert.throws(()=>gateNames('riscv64'));
   const packager=fs.readFileSync(path.join(project,'ci','package-runtime-arm64.mjs'),'utf8');
   assert.match(packager,/const gates=\['arm64-layout'/);
