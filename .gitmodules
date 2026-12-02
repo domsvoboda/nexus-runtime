@@ -1,6 +1,7 @@
 [submodule "wine"]
 	path = wine
-	url = https://github.com/domsvoboda/nexus-wine.git
+	url = https://github.com/samulopez/nexus-wine.git
+	branch = main
 [submodule "dxvk"]
 	path = dxvk
 	url = https://github.com/doitsujin/dxvk.git
