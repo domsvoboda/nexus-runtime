@@ -69,8 +69,17 @@ static void check_current(BOOL packaged)
     second=(void*)0xdeadbeef;
     CHECK(IStorageFolder_QueryInterface(folder,&unsupported,(void**)&second)==E_NOINTERFACE&&second==NULL);
     CHECK(IStorageItem_QueryInterface(item,&IID_IUnknown,NULL)==E_POINTER);
-    CHECK(IStorageFolder_GetIids(folder,&count,&iids)==S_OK&&count==2&&iids);
-    if(iids){CHECK(IsEqualGUID(iids,&IID_IStorageFolder));CHECK(IsEqualGUID(iids+1,&IID_IStorageItem));CoTaskMemFree(iids);}
+    CHECK(IStorageFolder_GetIids(folder,&count,&iids)==S_OK&&count==3&&iids);
+    if(iids)
+    {
+        if(count==3)
+        {
+            CHECK(IsEqualGUID(iids,&IID_IStorageFolder));
+            CHECK(IsEqualGUID(iids+1,&IID_IStorageItem));
+            CHECK(IsEqualGUID(iids+2,&IID_IStorageFolder2));
+        }
+        CoTaskMemFree(iids);
+    }
     CHECK(IStorageItem_get_Path(item,NULL)==E_POINTER);
     CHECK(IStorageItem_get_Path(item,&path)==S_OK&&path);
     {
