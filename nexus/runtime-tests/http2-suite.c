@@ -451,10 +451,45 @@ static void rejection(const char *name, const WCHAR *host, const WCHAR *target)
     if (session) WinHttpCloseHandle(session);
 }
 
+/* A 150 ms round trip exposes the 64 KiB flow-control bottleneck without
+ * relying on Internet bandwidth or an account. Verify every byte as usual. */
+static void latency_throughput(INTERNET_PORT delayed_port)
+{
+    HINTERNET session = WinHttpOpen(L"WinHTTP-Throughput-Test", WINHTTP_ACCESS_TYPE_NO_PROXY, NULL, NULL, 0);
+    HINTERNET connection = NULL, request = NULL;
+    BYTE buffer[8192];
+    DWORD total = 0, count = 0, protocol = 99, size = sizeof(protocol);
+    ULONGLONG started = GetTickCount64(), elapsed;
+    BOOL ok = FALSE;
+    if (!session) goto done;
+    WinHttpSetTimeouts(session, 5000, 5000, 10000, 10000);
+    if (!(connection = WinHttpConnect(session, L"localhost", delayed_port, 0)) ||
+        !(request = WinHttpOpenRequest(connection, L"GET", L"/throughput", NULL, NULL, NULL, WINHTTP_FLAG_SECURE)) ||
+        !WinHttpSendRequest(request, NULL, 0, NULL, 0, 0, 0) || !WinHttpReceiveResponse(request, NULL)) goto done;
+    if (!WinHttpQueryOption(request, WINHTTP_OPTION_HTTP_PROTOCOL_USED, &protocol, &size) ||
+        protocol != WINHTTP_PROTOCOL_FLAG_HTTP2) goto done;
+    for (;;) {
+        if (!WinHttpReadData(request, buffer, sizeof(buffer), &count)) goto done;
+        if (!count) break;
+        if (!pattern(buffer, total, count)) goto done;
+        total += count;
+    }
+    ok = total == 4194304;
+done:
+    elapsed = GetTickCount64() - started;
+    printf("CASE latency-throughput-h2 protocol=%lu bytes=%lu ms=%llu\n", protocol, total, elapsed);
+    check(ok, "latency-throughput-complete");
+    check(ok && elapsed < 5000, "latency-throughput-bounded");
+    if (request) WinHttpCloseHandle(request);
+    if (connection) WinHttpCloseHandle(connection);
+    if (session) WinHttpCloseHandle(session);
+}
+
 int main(int argc, char **argv)
 {
-    if (argc != 3 || !trust_ca(argv[2])) { puts("Test CA import refused/failed"); return 2; }
+    if (argc != 4 || !trust_ca(argv[2])) { puts("Test CA import refused/failed"); return 2; }
     port = (INTERNET_PORT)strtoul(argv[1], NULL, 10);
+    latency_throughput((INTERNET_PORT)strtoul(argv[3], NULL, 10));
     decompression_options();
     synchronous("head-h2", L"HEAD", L"/head", FALSE, 405, 0, FALSE, FALSE);
     synchronous("body-h2", L"GET", L"/body", FALSE, 200, 200000, FALSE, FALSE);
