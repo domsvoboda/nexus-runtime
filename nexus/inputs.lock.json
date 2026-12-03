@@ -40,10 +40,11 @@
   "compatibilitySources": {
     "runtime-compat/wine-launcher.c": "cf499d9d7ed65c68a1e069cb5f5f00b7c3d8c9474be60003c7f8e4b03ba9803c",
     "runtime-compat/playfab-session.h": "a7bf5c391f58314439925e4095c31b6e93776609c0563a5df0198012799b80e3",
-    "runtime-compat/playfab-session.c": "dc312d92a176417ce804512bd57bd3da2ae908c005d911bcc974fa1b8b6f0870",
+    "runtime-compat/playfab-session.c": "fe9e074c94fa1c832153bd87f4ff1cf246f1435772d0af6bbd25ae573ce0ae5c",
     "runtime-compat/playfab-save-folder.def": "a6f34058988f103cda4ae4f8774683a3ccbdf146fcc54af750b12335fc08cf8a",
     "runtime-compat/playfab-save-folder.c": "fa63ceff1c77e2a1cdac5daae134ad46c29a20bf889208b5d73cfa808d53d56f",
     "runtime-compat/gaming-services-version.c": "3410efcc5c862085684323034b41131ce1bc6d44c36fb013ecc4b9dc197dd128",
-    "runtime-compat/package-registration.c": "82246b89382c76fee31f0d5765c0129f1bcf41db66b425fc38a1a017553a12ca"
+    "runtime-compat/package-registration.c": "82246b89382c76fee31f0d5765c0129f1bcf41db66b425fc38a1a017553a12ca",
+    "runtime-compat/nexus-cloud-saves.py": "230ca4027bc01d1f4c8100b140928b05ced476ae70da9f319289c415995962fd"
   }
 }

@@ -261,6 +261,29 @@ class ExistingPrefix(unittest.TestCase):
         self.assertEqual(target.read_bytes(), b'unchanged symlink target')
         self.assertEqual(self.save.read_bytes(), b'unchanged-user-data')
 
+    def test_cloud_helper_refreshes_without_requiring_text_entry_pair(self):
+        source = self.source.with_name('nexus-cloud-saves.py')
+        source.write_bytes(b'cloud helper v1')
+        sync = namespace['copy_native_text_entry']
+        sync(self.context, self.tracking, ('nexus-cloud-saves.py',))
+        destination = self.prefix / 'drive_c/windows/system32/nexus-cloud-saves.py'
+        self.assertEqual(destination.read_bytes(), b'cloud helper v1')
+        source.write_bytes(b'cloud helper v2')
+        sync(self.context, self.tracking, ('nexus-cloud-saves.py',))
+        self.assertEqual(destination.read_bytes(), b'cloud helper v2')
+        self.assertEqual(self.save.read_bytes(), b'unchanged-user-data')
+
+    def test_cloud_helper_tracking_failure_restores_existing_prefix(self):
+        source = self.source.with_name('nexus-cloud-saves.py')
+        source.write_bytes(b'cloud helper')
+        class FailingTracking(io.StringIO):
+            def write(self, value):
+                raise OSError(errno.ENOSPC, 'injected tracking failure')
+        with self.assertRaises(OSError):
+            namespace['copy_native_text_entry'](self.context, FailingTracking(), ('nexus-cloud-saves.py',))
+        self.assertFalse((self.prefix / 'drive_c/windows/system32/nexus-cloud-saves.py').exists())
+        self.assertEqual(self.save.read_bytes(), b'unchanged-user-data')
+
     def test_tracking_failure_restores_the_whole_pair(self):
         self.populate_default()
         class FailingTracking(io.StringIO):

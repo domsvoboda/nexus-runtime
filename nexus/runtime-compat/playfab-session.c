@@ -88,9 +88,41 @@ static void descriptor_text(const SaveDescriptor *d,WCHAR *out,size_t capacity)
     swprintf(out,capacity,L"%ls\n%ls\n%llu bytes",description[0]?description:L"No description",date,
         (unsigned long long)d->totalBytes);
 }
+#ifndef NEXUS_PGS_TEST
+/* Host-native GTK avoids Wine's oversized task dialog and fullscreen stacking.
+ * No shell is involved; only save descriptions and numeric status are passed.
+ * Distinct exit codes distinguish an explicit choice from a failed UI launch. */
+static int native_choice(Dialog *dialog,const WCHAR *local,const WCHAR *remote)
+{
+    typedef char *(__cdecl *UnixPath)(const WCHAR *);
+    typedef LONG (WINAPI *SpawnUnix)(char *const *,int);
+    UnixPath unix_path=(void*)GetProcAddress(GetModuleHandleW(L"kernel32.dll"),"wine_get_unix_file_name");
+    SpawnUnix spawn=(void*)GetProcAddress(GetModuleHandleW(L"ntdll.dll"),"__wine_unix_spawnvp");
+    WCHAR helper[MAX_PATH];char left[2056],right[2057],kind[16],error[24],required[32];
+    char *path;LONG result;UINT length;
+    if(!unix_path||!spawn) return -1;
+    length=GetSystemDirectoryW(helper,MAX_PATH);
+    if(!length||length+32>=MAX_PATH) return -1;
+    wcscat(helper,L"\\nexus-cloud-saves.py");
+    if(GetFileAttributesW(helper)==INVALID_FILE_ATTRIBUTES) return -1;
+    memcpy(left,"--local=",8);
+    memcpy(right,"--remote=",9);
+    if(!WideCharToMultiByte(CP_UTF8,0,local,-1,left+8,sizeof(left)-8,NULL,NULL)||
+       !WideCharToMultiByte(CP_UTF8,0,remote,-1,right+9,sizeof(right)-9,NULL,NULL)) return -1;
+    path=unix_path(helper);if(!path) return -1;
+    snprintf(kind,sizeof(kind),"%u",dialog->kind);
+    snprintf(error,sizeof(error),"0x%08lx",(unsigned long)dialog->error);
+    snprintf(required,sizeof(required),"%llu",(unsigned long long)dialog->requiredBytes);
+    char *argv[]={"/usr/bin/python3",path,"--kind",kind,left,right,
+                  "--error",error,"--required",required,NULL};
+    result=spawn(argv,TRUE);
+    HeapFree(GetProcessHeap(),0,path);
+    return result==10?1:result==11?2:result==12?0:-1;
+}
+#endif
 static int choose(Dialog *dialog)
 {
-    WCHAR text[1800],local[512],remote[512];
+    WCHAR text[1800],local[512]=L"",remote[512]=L"";
     const WCHAR *instruction,*first,*second;
     unsigned buttons=MB_YESNOCANCEL|MB_DEFBUTTON3|MB_ICONWARNING|MB_SETFOREGROUND|MB_TASKMODAL;
     if(dialog->kind==1) {
@@ -116,6 +148,8 @@ static int choose(Dialog *dialog)
     (void)instruction;(void)first;(void)second;(void)buttons;
     return nexus_test_choice(dialog->kind);
 #else
+    int native=native_choice(dialog,local,remote);
+    if(native>=0) return native;
     HMODULE controls=LoadLibraryW(L"comctl32.dll");
     HRESULT (WINAPI *task_dialog)(const TASKDIALOGCONFIG*,int*,int*,BOOL*)=
         controls?(void*)GetProcAddress(controls,"TaskDialogIndirect"):NULL;

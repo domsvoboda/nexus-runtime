@@ -34,7 +34,8 @@ export async function buildCompatibility(output) {
       throw new Error('Wine runtime shim must remain compatible with glibc <= 2.35');
   }
   const hashes = {};
-  for (const name of ['PlayFabGameSave.dll', 'wine-launcher', 'gaming-services-version.exe'])
+  await fs.copyFile(path.join(source, 'nexus-cloud-saves.py'), path.join(output, 'nexus-cloud-saves.py'));
+  for (const name of ['PlayFabGameSave.dll', 'wine-launcher', 'gaming-services-version.exe', 'nexus-cloud-saves.py'])
     hashes[name] = createHash('sha256').update(await fs.readFile(path.join(output, name))).digest('hex');
   await fs.copyFile(path.join(source, '../LICENSE'), path.join(output, 'runtime-compat-LICENSE'));
   return hashes;

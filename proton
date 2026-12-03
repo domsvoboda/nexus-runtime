@@ -993,7 +993,7 @@ class CompatData:
                 os.remove(old)
                 os.symlink(src=link, dst=old)
 
-    def copy_native_text_entry(self, tracked_files):
+    def copy_native_text_entry(self, tracked_files, helper_names=("nexus-text-entry.py", "nexus-text-entry-host.exe")):
         # These optional runtime-owned files are not Wine builtins. Refresh
         # existing prefixes as well as new ones, including the WOW64 bridge.
         # Preflight both architecture directories and read every source pair
@@ -1015,7 +1015,7 @@ class CompatData:
 
         def read_pair(source_directory):
             pair = []
-            for name in ("nexus-text-entry.py", "nexus-text-entry-host.exe"):
+            for name in helper_names:
                 source = os.path.join(source_directory, name)
                 if not os.path.isfile(source):
                     return []
@@ -1281,6 +1281,7 @@ class CompatData:
 
             with open(self.tracked_files_file, "a") as tracked_files:
                 self.copy_native_text_entry(tracked_files)
+                self.copy_native_text_entry(tracked_files, ("nexus-cloud-saves.py",))
 
                 #copy steam files into place
                 makedirs(self.prefix_dir + self.steam_in_pfx_dir)

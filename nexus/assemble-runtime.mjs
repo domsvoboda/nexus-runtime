@@ -33,13 +33,23 @@ for(const [arch,hash] of Object.entries(auxiliary.libraries)){
   await fs.writeFile(path.join(files,'lib/wine',arch+'-windows/libnghttp2.dll'),bytes,{flag:'wx'});
 }
 const compat=path.join(files,'share/xodus-nexus/compat');await fs.mkdir(compat,{recursive:true});
-for(const name of ['PlayFabGameSave.dll','gaming-services-version.exe','wine-launcher']){
+for(const name of ['PlayFabGameSave.dll','gaming-services-version.exe','wine-launcher','nexus-cloud-saves.py']){
   const bytes=await fs.readFile(path.join(aux,'components',name));
   if(sha256(bytes)!==auxiliary.compatibility[name])throw Error('Compatibility checksum mismatch');
   if(name==='wine-launcher'){
     await fs.rename(path.join(files,target.bin,'wine'),path.join(files,target.bin,'wine.nexus-original'));
     await fs.writeFile(path.join(files,target.bin,'wine'),bytes,{flag:'wx',mode:0o755});
   }else await fs.writeFile(path.join(compat,name),bytes,{flag:'wx'});
+}
+// Install the native save UI in the template; Proton refreshes existing prefixes.
+const cloudSaveBytes = await fs.readFile(path.join(compat,'nexus-cloud-saves.py'));
+for (const directory of ['system32','syswow64']) {
+  const windows = path.join(files,'share',target.prefix,'drive_c/windows',directory);
+  try { await fs.access(windows); } catch { continue; }
+  const dest = path.join(windows,'nexus-cloud-saves.py');
+  const temporary = dest + '.nexus-runtime';
+  await fs.writeFile(temporary,cloudSaveBytes,{flag:'wx'});
+  await fs.rename(temporary,dest);
 }
 const registrationSha256=await buildPackageRegistration(wine,path.join(compat,'package-registration.exe'));
 // Every target ships the pinned vkd3d shader DLL (ARM64X on ARM64). The HLSL
