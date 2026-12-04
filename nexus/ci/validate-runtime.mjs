@@ -65,6 +65,7 @@ try{
       if(r.status!==0||r.error||r.signal)throw Error('Synthetic HTTP prefix failed to drain');
     }
   }
+  await execute('uwp-corewindow',process.execPath,[project+'/runtime-tests/run-uwp-corewindow.mjs',runtime,work+'/uwp-corewindow']);
   validateGateResults(proof.results);
   if(await fileHash(output+'/built.json')!==proof.builtSha256||await treeHash(runtime)!==proof.treeSha256)throw Error('Runtime changed during validation');
   async function bind(directory){for(const entry of await fs.readdir(directory,{withFileTypes:true})){
@@ -75,7 +76,7 @@ try{
   const dirs=await fs.readdir(work),single=async(prefix,name)=>{const d=dirs.filter(x=>x.startsWith(prefix));if(d.length!==1)throw Error('Missing result group');return readJson(work+'/'+d[0]+'/'+name);};
   const wine=await single('wine-contract-','results.json'),http=await single('runtime-http2-','results.json'),graphics=await single('runtime-dxvk-','result.json'),media=await readJson(work+'/media/results.json');
   assertHttpCancellationCoverage(wine);
-  if(!wine.passed||wine.results.length!==28||wine.results.some(r=>!r.passed)||![64,32].every(bits=>wine.results.some(r=>r.name==='pending-shutdown-'+bits&&r.checks.length===1&&r.checks[0]>=113)&&wine.results.some(r=>r.name==='package-id-'+bits&&r.checks.length===3&&r.checks.every((n,i)=>n>=[2478,6,24][i]))&&wine.results.some(r=>r.name==='applicationdata-'+bits&&r.checks.length===3&&r.checks.every((n,i)=>n>=[45,7,25][i])))||!hasCompleteHttpCoverage(http)||graphics.code!==0||graphics.timeout||!graphics.summary.some(x=>/^DXVK COMPUTE CHECKS 40 FAILURES 0\s*$/.test(x))||!media.h264||!media.aac||!media.bundledLibraries)throw Error('Native result coverage incomplete');
+  if(!wine.passed||wine.results.length!==30||wine.results.some(r=>!r.passed)||![64,32].every(bits=>wine.results.some(r=>r.name==='hlsl-token-paste-'+bits&&r.checks.length===1&&r.checks[0]>=8)&&wine.results.some(r=>r.name==='pending-shutdown-'+bits&&r.checks.length===1&&r.checks[0]>=113)&&wine.results.some(r=>r.name==='package-id-'+bits&&r.checks.length===3&&r.checks.every((n,i)=>n>=[2478,6,24][i]))&&wine.results.some(r=>r.name==='applicationdata-'+bits&&r.checks.length===3&&r.checks.every((n,i)=>n>=[45,7,25][i])))||!hasCompleteHttpCoverage(http)||graphics.code!==0||graphics.timeout||!graphics.summary.some(x=>/^DXVK COMPUTE CHECKS 40 FAILURES 0\s*$/.test(x))||!media.h264||!media.aac||!media.bundledLibraries)throw Error('Native result coverage incomplete');
   passed=true;
 }finally{
   proof.passed=passed;await fs.writeFile(work+'/results.json',JSON.stringify(proof,null,2)+'\n',{flag:'wx',mode:0o600});console.log('VALIDATION_RESULT '+work+'/results.json');

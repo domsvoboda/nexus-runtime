@@ -49,6 +49,7 @@ function compile(name,file,flags=[],bits=64,headers=false) {
 }
 for(const [name,flags]of [['appstate',[]],['appstate-source',['-DAPPSTATE_SOURCE_FIXTURE','-I',wine+'/dlls/twinapi.appcore']],['appconstrained',['-DAPPCONSTRAINED_PROBE']],['appconstrained-source',['-DAPPCONSTRAINED_PROBE','-DAPPSTATE_SOURCE_FIXTURE','-I',wine+'/dlls/twinapi.appcore']]])compile(name+'-probe.exe','appstate-probe.c',[...flags,'-Wextra','-Werror','-lruntimeobject'],64,true);
 compile('hlsl-state-keywords-probe.exe','hlsl-state-keywords-probe.c',['-std=c11','-Wextra','-Werror','-DNEXUS_VKD3D_VERSION="'+built.inputs.shader.version+'"']);
+for(const bits of [64,32])compile('hlsl-token-paste-'+bits+'-probe.exe','hlsl-token-paste-probe.c',['-std=c11'],bits);
 compile('winrt-json-probe.exe','winrt-json-probe.c',['-lruntimeobject'],64,true);
 for(const kind of ['vector','queue','yield'])for(const bits of [64,32])compile('concrt-'+kind+'-'+bits+'-probe.exe','concrt-'+kind+'-probe.c',['-Wextra','-Werror'],bits);
 for(const bits of [64,32])compile('appmodel-'+bits+'-probe.exe','appmodel-probe.c',['-Wextra','-Werror','-municode'],bits);

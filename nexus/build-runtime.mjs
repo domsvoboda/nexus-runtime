@@ -8,7 +8,10 @@ import {assembleRuntime} from './assemble-runtime.mjs';
 import {requireShaderVersion} from './shader-version.mjs';
 import {targetArgument} from './target.mjs';
 import {llvmMingwPin} from './llvm-mingw.mjs';
-import {prepareFexSource,verifyPreparedFex} from './fex-source.mjs';
+import {prepareFexSource} from './fex-source.mjs';
+import {prepareDxvkCoreWindow} from './dxvk-corewindow-source.mjs';
+import {prepareVkd3dProton} from './vkd3d-proton-source.mjs';
+import {preparedDependencySources} from './prepared-dependency-sources.mjs';
 import {collectRuntimeDependencySources} from './runtime-dependency-sources.mjs';
 import {collectPiperEspeakSource} from './piper-espeak-source.mjs';
 const localBuild=process.argv.includes('--local');
@@ -22,7 +25,8 @@ const {inputs}=await verifyInputs(),lockHash=sha256(await fs.readFile(path.join(
 const verifiedAux=await verifyAuxiliary(aux,inputs,target),auxiliary=verifiedAux.manifest;
 if(target.name==='arm64'&&llvmMingwPin().sha256!==auxiliary.toolchain.sha256)throw Error('Auxiliary toolchain differs from the workflow pin');
 const engine=sdkContainerOption(process.env.NEXUS_CONTAINER_ENGINE).split('=')[1],jobs=sdkBuildJobs(process.env.NEXUS_BUILD_JOBS);
-const source=repository,wine=path.join(source,'wine'),shader=path.join(source,'vkd3d'),fex=path.join(source,'FEX');
+const source=repository,wine=path.join(source,'wine'),shader=path.join(source,'vkd3d'),fex=path.join(source,'FEX'),dxvk=path.join(source,'dxvk');
+const vkd3dProton=path.join(source,'vkd3d-proton'),preparedDependencies=preparedDependencySources(inputs);
 const stateFile=path.join(work,'prepared.json'),build=path.join(work,'sdk-build');
 let graph,name,epoch;
 if(!resume){
@@ -35,6 +39,8 @@ if(!resume){
   run('git',['apply','--check',path.join(project,inputs.shader.file)],shader);
   run('git',['apply',path.join(project,inputs.shader.file)],shader);
   await prepareFexSource(fex,inputs.fex);
+  await prepareDxvkCoreWindow(dxvk,inputs.dxvkCoreWindow,inputs.modules.dxvk);
+  await prepareVkd3dProton(vkd3dProton,inputs);
   await fs.mkdir(path.join(wine,'include/nghttp2'));
   for(const header of Object.keys(auxiliary.headers))await fs.copyFile(path.join(aux,'components/nghttp2',header),path.join(wine,'include/nghttp2',header),fs.constants.COPYFILE_EXCL);
   await fs.mkdir(build);
@@ -48,8 +54,8 @@ if(!resume){
   if(run('git',['rev-parse','HEAD'],source,{capture:true}).trim()!==graph.proton||(!localBuild&&run('git',['rev-parse','refs/remotes/origin/main'],source,{capture:true}).trim()!==graph.proton))throw Error('Resume requires the exact selected main source');
   verifySdkResumeMakefile(await fs.readFile(path.join(build,'Makefile'),'utf8'),{source,name,sdk,engine,arch:target.name});
 }
-// Reject edits even on resume. Only the exact checksum-verified shader/FEX
-// patches and nghttp2 headers may differ from the pinned source graph.
+// Reject edits even on resume. Only the checksum-verified source
+// patches and nghttp2 headers may differ from the pinned graph.
 for(const [directory,expected]of [[source,graph.proton],[wine,graph.wine],[path.join(wine,'dlls/xgameruntime'),graph.xgameruntime]]){
   if(run('git',['rev-parse','HEAD'],directory,{capture:true}).trim()!==expected||run('git',['diff','--ignore-submodules=all','HEAD'],directory,{capture:true}).trim())throw Error('Prepared fork source changed');
 }
@@ -59,12 +65,9 @@ for(const entry of graph.submodules){
   if(!match)throw Error('Malformed prepared source graph');
   const directory=path.join(source,match[2]);
   if(run('git',['rev-parse','HEAD'],directory,{capture:true}).trim()!==match[1])throw Error('Prepared dependency checkout changed: '+match[2]);
-  if(!['vkd3d','FEX'].includes(match[2])&&run('git',['diff','--ignore-submodules=all','HEAD'],directory,{capture:true}).trim())throw Error('Prepared dependency source changed: '+match[2]);
+  if(!preparedDependencies.has(match[2])&&run('git',['diff','--ignore-submodules=all','HEAD'],directory,{capture:true}).trim())throw Error('Prepared dependency source changed: '+match[2]);
 }
-await verifyPreparedFex(fex,inputs.fex);
-const changed=run('git',['diff','--name-only','HEAD'],shader,{capture:true}).trim().split('\n').filter(Boolean).sort();
-if(changed.join(',')!==Object.keys(inputs.shader.expectedSources).sort().join(','))throw Error('Unexpected shader changes');
-for(const [file,expected]of Object.entries(inputs.shader.expectedSources))if(sha256(await fs.readFile(path.join(shader,file)))!==expected)throw Error('Shader source checksum mismatch');
+for(const [module,dependency]of preparedDependencies)await dependency.verify(path.join(source,module));
 for(const [file,expected]of Object.entries(auxiliary.headers))if(sha256(await fs.readFile(path.join(wine,'include/nghttp2',file)))!==expected)throw Error('Prepared HTTP header mismatch');
 try{await fs.lstat(output);throw Error('Output already exists');}catch(error){if(error.code!=='ENOENT')throw error;}
 const redist=path.join(build,'redist-'+graph.proton.slice(0,8));

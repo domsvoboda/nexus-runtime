@@ -7,8 +7,8 @@
   "sdkArm64": "registry.gitlab.steamos.cloud/proton/steamrt4/sdk/arm64-llvm@sha256:3a8199ffdd54c51f47e1b0d059e6fe583745214043f1f8c2e2e18377e72a3776",
   "upstream": {
     "proton": "7d2df865ff88ea89171d1fe4cd02ec98d4099ef5",
-    "wine": "fc3f5817459fb9f15fd8dc1eba5d3f958c3f10c5",
-    "xgameruntime": "4443d11d06b0dfd24514dce1ad494e3d246a1fd1"
+    "wine": "78ce6b23cb930b1fdd077cd854fd92d29ef76475",
+    "xgameruntime": "4435f16054fdafec26a5c6eaa9069cef326026ba"
   },
   "modules": {
     "dxvk": "9e57fa0b2c5b495ba1c890017d659935e5f1df65",
@@ -22,13 +22,15 @@
   },
   "shader": {
     "file": "patches/wine-hlsl-state-keywords.patch",
-    "sha256": "75e320cbccc60d841f8cad270d217d10fa049d0177d6e26f5914cb4983fc3b28",
+    "sha256": "fa1d3e08f0ae9fa5d7cf2246bbb40e9fd6a8b7e5fd123108a6d6f88496c13f8b",
     "version": "2.2",
     "expectedSources": {
-      "libs/vkd3d-shader/hlsl.l": "5c44d10c23b1cc578cd7e5be58106b17c64917a447479a2d8ee3273adb444466"
+      "libs/vkd3d-shader/hlsl.l": "5c44d10c23b1cc578cd7e5be58106b17c64917a447479a2d8ee3273adb444466",
+      "libs/vkd3d-shader/preproc.l": "d6bef2985ccc3df88b5b8047875c1c3a1084b3ee688df64fa13e1bc20e449813",
+      "libs/vkd3d-shader/preproc.h": "c6786e6fb3eb1c0e4fa1de657f52008f0722c8624bd0d6f746fc96d49060a7f6"
     }
   },
-  "requiresBackendVersion": "0.2.13",
+  "requiresBackendVersion": "0.2.16",
   "fex": {
     "commit": "727948a503f1d90fcfb08c4194a18fdeb3f6a6d0",
     "file": "patches/fex-overcommit-release-order.patch",
@@ -45,5 +47,43 @@
     "runtime-compat/playfab-save-folder.c": "fa63ceff1c77e2a1cdac5daae134ad46c29a20bf889208b5d73cfa808d53d56f",
     "runtime-compat/gaming-services-version.c": "3410efcc5c862085684323034b41131ce1bc6d44c36fb013ecc4b9dc197dd128",
     "runtime-compat/package-registration.c": "82246b89382c76fee31f0d5765c0129f1bcf41db66b425fc38a1a017553a12ca"
+  },
+  "dxvkCoreWindow": {
+    "file": "patches/dxvk-corewindow.patch",
+    "sha256": "1a0de3a77646be9340b6143668de7cc25fd6efb59bf93fe591d3b2913407a7a3",
+    "originalSources": {
+      "src/dxgi/dxgi.def": "b9957fb69fa7822e7e5f2ab19f99b180844eebdb495b736603fe54a00ba05b6c",
+      "src/dxgi/dxgi_factory.cpp": "17b8d8e6641f5bf4fda721f75e67a64d17c571f1565fecd517b0212dd350c5cd",
+      "src/dxgi/dxgi_factory.h": "62d8704e4f17f54d40d03dc3b690497d630585d0dfa4ba1644423af33268d83a",
+      "src/dxgi/dxgi_main.cpp": "7908d271397e6c82bac42f2e1440139a0c342386a08bae071fc5b37c55e41886",
+      "src/dxgi/dxgi_swapchain.cpp": "bef538eeab301b3a2284f9877a52244c0eca1f827048ee6ce346812215d01b49",
+      "src/dxgi/dxgi_swapchain.h": "845686aeee6f635c1900c479d6af4fc91b58b684421ff7904e14d8561b61a510"
+    },
+    "expectedSources": {
+      "src/dxgi/dxgi.def": "80d424fce1b33243386e51041c30b615cc8f335fc2031e5213ac35736a8fae0a",
+      "src/dxgi/dxgi_factory.cpp": "42079322f212cca731292d87b0606e6a4b2693eae60867740471cac2a47ef64c",
+      "src/dxgi/dxgi_factory.h": "c97dd62ea52cfd4fa526aa9ae03fe23d05630341e55b8b5e4bfa347e2bf8c6d6",
+      "src/dxgi/dxgi_main.cpp": "23e38d97f8f5cb75d90b6efb440698750ea5fbf53b8a75e3ba5dc7238bb773b1",
+      "src/dxgi/dxgi_swapchain.cpp": "c8a6fd86112d0212294f4ea16c730ed5b43009604b25a73a7d0d74152cbd1b40",
+      "src/dxgi/dxgi_swapchain.h": "53b5de8ef049e340fcc05dd01a3d4898c2008a5e1e0c924afcbbbf2250285b61"
+    }
+  },
+  "vkd3dOpticalFlowRetry": {
+    "file": "patches/vkd3d-optical-flow-retry.patch",
+    "sha256": "527b86e273d4787fe593bba2d31becdc13f947fc6aeed8a4600dcb98172ac636",
+    "originalSha256": "5b7126fa3dde8f3219acb6ea6e373e7f45b4ef5134d5e6e642d69fbf45b26699",
+    "resultSha256": "8d1f0aa91e87efb77f4078c8a2e9baaf583d839e106ad62ae6487ad769d3c705"
+  },
+  "vkd3dSwapchain": {
+    "file": "patches/vkd3d-swapchain.patch",
+    "sha256": "fae943c3a566a0f96c54e513b58c65328a2c0b93da056e9744d34fa7fc502e9d",
+    "originalSha256": "c8346024d28af801997fd36df9cf16b82deb5fd3eb862edb3d37996a6ee70186",
+    "resultSha256": "46191fba55c08eb3f9d322da06c10da40f2e54eb57de1996b7b6ff71ad2ed1c3"
+  },
+  "vkd3dSwapchainNtdll": {
+    "file": "patches/vkd3d-swapchain-ntdll.patch",
+    "sha256": "ed12d0d3c91fb529ca81e49fdfc10ab6e32b2e5789f3149d9fe4f70fd698681b",
+    "originalSha256": "b365dd0ee1268e0a1a7e84759f938b1bdd3d513b38e4f8e320dd17dcc388e260",
+    "resultSha256": "05c8688bc52cae1900b537e1d5f6f6e17b14e8b9658db45eb6692356a8e5c5d6"
   }
 }

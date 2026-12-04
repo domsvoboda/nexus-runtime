@@ -69,8 +69,17 @@ static void check_current(BOOL packaged)
     second=(void*)0xdeadbeef;
     CHECK(IStorageFolder_QueryInterface(folder,&unsupported,(void**)&second)==E_NOINTERFACE&&second==NULL);
     CHECK(IStorageItem_QueryInterface(item,&IID_IUnknown,NULL)==E_POINTER);
-    CHECK(IStorageFolder_GetIids(folder,&count,&iids)==S_OK&&count==2&&iids);
-    if(iids){CHECK(IsEqualGUID(iids,&IID_IStorageFolder));CHECK(IsEqualGUID(iids+1,&IID_IStorageItem));CoTaskMemFree(iids);}
+    CHECK(IStorageFolder_GetIids(folder,&count,&iids)==S_OK&&count==3&&iids);
+    if(iids)
+    {
+        if(count==3)
+        {
+            CHECK(IsEqualGUID(iids,&IID_IStorageFolder));
+            CHECK(IsEqualGUID(iids+1,&IID_IStorageItem));
+            CHECK(IsEqualGUID(iids+2,&IID_IStorageFolder2));
+        }
+        CoTaskMemFree(iids);
+    }
     CHECK(IStorageItem_get_Path(item,NULL)==E_POINTER);
     CHECK(IStorageItem_get_Path(item,&path)==S_OK&&path);
     {
@@ -97,7 +106,7 @@ static void check_current(BOOL packaged)
     CHECK(IStorageItem_get_DateCreated(item,&created)==S_OK&&created.UniversalTime>0);
     CHECK(IStorageItem_IsOfType(item,StorageItemTypes_Folder,&is_folder)==S_OK&&is_folder);
     CHECK(IStorageItem_IsOfType(item,StorageItemTypes_File,&is_folder)==S_OK&&!is_folder);
-    CHECK(IStorageFolder_GetFileAsync(folder,NULL,&operation)==E_NOTIMPL&&operation==NULL);
+    CHECK(IStorageFolder_GetFileAsync(folder,NULL,&operation)==E_INVALIDARG&&operation==NULL);
     swprintf(file,ARRAYSIZE(file),L"%ls\\cache-probe.bin",expected);
     handle=CreateFileW(file,GENERIC_WRITE,0,NULL,CREATE_NEW,0,NULL);
     CHECK(handle!=INVALID_HANDLE_VALUE);
