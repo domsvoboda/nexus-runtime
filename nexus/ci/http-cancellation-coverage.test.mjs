@@ -33,7 +33,7 @@ test('binds all four fixture bytes and PE architectures, rejects symlink aliases
 });
 test('paired validator and builder require native HTTP proof while preserving existing groups',async()=>{
  const base=new URL('./',import.meta.url),validator=await fs.readFile(new URL('validate-runtime.mjs',base),'utf8'),builder=await fs.readFile(new URL('build-fixtures.mjs',base),'utf8'),runner=await fs.readFile(new URL('wine-contracts.mjs',base),'utf8');
- assert.match(validator,/await verifyHttpCancellationFixtures\(fixtures,fixtureProof\.hashes\)/);assert.match(validator,/assertHttpCancellationCoverage\(wine\)/);assert.match(validator,/wine\.results\.length!==28/);
+ assert.match(validator,/await verifyHttpCancellationFixtures\(fixtures,fixtureProof\.hashes\)/);assert.match(validator,/assertHttpCancellationCoverage\(wine\)/);assert.match(validator,/wine\.results\.length!==30/);
  assert.match(builder,/verifyHttpCancellationFixtures\(root,hashes\)/);assert.ok(builder.includes("wine+'/dlls/winhttp/tests/cancellation.c'"));assert.ok(runner.includes("await executeWinHttp(bits)"));assert.ok(runner.includes("'/bin/nexus_http-native-cancellation.exe'"));assert.match(runner,/\[\],\{\},46\)/);
  for(const gate of ['component','authentication','user-contracts','store','wine-native-contracts','http','media','graphics'])assert.ok(validator.includes(gate));
 });

@@ -3,6 +3,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import http2 from 'node:http2';
+import net from 'node:net';
 import { gzipSync, deflateRawSync } from 'node:zlib';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +25,7 @@ execFileSync('openssl', ['x509', '-in', path.join(root, 'server.pem'), '-outform
 await fs.chmod(path.join(root, 'server.key'), 0o600);
 const body = Buffer.from(Array.from({ length: 200000 }, (_, i) => 97 + i % 26));
 const gzip = gzipSync(body), deflate = deflateRawSync(body);
+const throughputBody = Buffer.from(Array.from({ length: 4194304 }, (_, i) => 97 + i % 26));
 const noise = Buffer.from(Array.from({ length: body.length }, (_, i) => {
   let n = i >>> 0;
   n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
@@ -91,6 +93,7 @@ server.on('request', (request, response) => {
     const text = session ? `initial=${session.remoteSettings.initialWindowSize} connection=${session.state.remoteWindowSize}` : '';
     send(session ? 200 : 400, Buffer.from(text));
   }
+  else if (request.url === '/throughput') send(200, throughputBody);
   else if (request.url === '/head') send(405);
   else if (request.url === '/error') send(503);
   else if (request.url === '/redirect') send(307, Buffer.alloc(0), { location: '/body' });
@@ -99,6 +102,23 @@ server.on('request', (request, response) => {
   else send(404);
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+// Delay both directions without changing TLS, framing or flow control.
+const delayedSockets = new Set(), delayedTimers = new Set();
+const delayed = net.createServer(client => {
+  const upstream = net.connect(server.address().port, '127.0.0.1');
+  for (const [source, destination] of [[client, upstream], [upstream, client]]) {
+    delayedSockets.add(source);
+    source.on('close', () => { delayedSockets.delete(source); destination.destroy(); });
+    source.on('error', () => destination.destroy());
+    const later = action => {
+      const timer = setTimeout(() => { delayedTimers.delete(timer); if (!destination.destroyed) action(); }, 75);
+      delayedTimers.add(timer);
+    };
+    source.on('data', bytes => later(() => destination.write(bytes)));
+    source.on('end', () => later(() => destination.end()));
+  }
+});
+await new Promise(resolve => delayed.listen(0, '127.0.0.1', resolve));
 const env = { ...process.env, WINEPREFIX: prefix, XODUS_RUNTIME_TEST_PREFIX: prefix, WINEARCH: 'win64', WINEDEBUG: '-all,err+all',
   LD_LIBRARY_PATH: `/usr/lib:${path.join(files, 'lib', target.unixLibrary)}`, WINEDLLPATH: path.join(files, 'lib/wine'),
   WINEDLLOVERRIDES: 'winemenubuilder.exe=d;mshtml=;mscoree=;winhttp=b;libnghttp2=n' };
@@ -124,7 +144,7 @@ try {
     await fs.copyFile(path.join(files, 'lib/wine', target.primaryPe + '-windows', name), `${destination}.new`, fs.constants.COPYFILE_EXCL);
     await fs.rename(`${destination}.new`, destination);
   }
-  const result = await run([executable, String(server.address().port), path.join(root, 'server.der')]);
+  const result = await run([executable, String(server.address().port), path.join(root, 'server.der'), String(delayed.address().port)]);
   await fs.writeFile(path.join(root, 'result.log'), result.output, { mode: 0o600 });
   const summary = result.output.split(/\r?\n/).filter(line => /^(FAIL |CASE |CHECKS |SUMMARY )/.test(line));
   await fs.writeFile(path.join(root, 'results.json'), JSON.stringify({ code: result.code, timedOut: result.timedOut, summary }, null, 2) + '\n', { mode: 0o600 });
@@ -132,7 +152,10 @@ try {
   if (result.code !== 0 || result.timedOut) throw new Error(`HTTP/2 suite failed; see ${root}`);
 } finally {
   try { execFileSync(wineServer, ['-k'], { env, timeout: 5000, stdio: 'ignore' }); } catch { /* own prefix only */ }
+  for (const timer of delayedTimers) clearTimeout(timer);
+  for (const socket of delayedSockets) socket.destroy();
+  delayed.close();
   for (const session of sessions) session.destroy();
   server.closeAllConnections?.(); server.close();
-  console.log(`Private HTTP/2 results: ${root}`);
+  console.log(`HTTP/2 results: ${root}`);
 }

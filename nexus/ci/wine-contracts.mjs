@@ -43,6 +43,7 @@ try{
   await fs.writeFile(root+'/boot.log',(boot.stdout||'')+(boot.stderr||''),{flag:'wx',mode:0o600});
   if(boot.status!==0||boot.signal||boot.error)throw Error('Synthetic Wine initialization failed');
   for(const [name,min]of [['appstate',191215],['appstate-source',191231],['appconstrained',191215],['appconstrained-source',191231],['hlsl-state-keywords',320],['winrt-json',9]])await execute(name,tests+'/'+name+'-probe.exe',[],{},min);
+  for(const bits of [64,32])await execute('hlsl-token-paste-'+bits,tests+'/hlsl-token-paste-'+bits+'-probe.exe',[],{},8);
   for(const [kind,min]of [['vector',22209],['queue',201483],['yield',1014]])for(const bits of [64,32])await execute('concrt-'+kind+'-'+bits,tests+'/concrt-'+kind+'-'+bits+'-probe.exe',[],{},min);
   for(const bits of [64,32]){
     await execute('pending-shutdown-'+bits,tests+'/pending-shutdown-'+bits+'-probe.exe',[],{},113);

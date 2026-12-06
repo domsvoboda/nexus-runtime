@@ -4,7 +4,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 export const cloudSaveDisable = 'cloud-save-disable-v1';
-const known = new Set(['xuser-offline-identity-v2', 'xgame-invitations-v1', cloudSaveDisable]);
+const known = new Set(['xuser-offline-identity-v2', 'xgame-invitations-v1', cloudSaveDisable, 'uwp-cloud-saves-v1']);
 export async function moduleCapabilities(directory) {
   let bytes;
   try { bytes = await fs.readFile(path.join(directory, 'nexus-capabilities.json')); }

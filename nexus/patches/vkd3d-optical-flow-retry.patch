@@ -1,0 +1,50 @@
+--- a/libs/vkd3d/device.c
++++ b/libs/vkd3d/device.c
+@@ -3041,4 +3041,5 @@
+                 VK_QUEUE_SPARSE_BINDING_BIT, VK_QUEUE_SPARSE_BINDING_BIT);
+
++    info->family_index[VKD3D_QUEUE_FAMILY_OPTICAL_FLOW] = VK_QUEUE_FAMILY_IGNORED;
+     if (device->vk_info.NV_optical_flow)
+         info->family_index[VKD3D_QUEUE_FAMILY_OPTICAL_FLOW] = vkd3d_find_queue(count, queue_properties,
+@@ -3152,4 +3153,15 @@
+         FreeLibrary(device->vendor_hacks.igd10iumd64);
+ #endif
++}
++
++static bool vkd3d_optical_flow_is_required(const struct vkd3d_device_create_info *create_info)
++{
++    unsigned int i;
++
++    for (i = 0; i < create_info->device_extension_count; ++i)
++        if (!strcmp(create_info->device_extensions[i], VK_NV_OPTICAL_FLOW_EXTENSION_NAME))
++            return true;
++
++    return false;
+ }
+
+@@ -3273,4 +3285,25 @@
+     {
+         WARN("Disabled extensions that can cause Vulkan device creation to fail, retrying.\n");
++        vr = VK_CALL(vkCreateDevice(physical_device, &device_info, NULL, &vk_device));
++    }
++
++    if (vr == VK_ERROR_INITIALIZATION_FAILED && device->vk_info.NV_optical_flow
++            && !vkd3d_optical_flow_is_required(create_info)
++            && vkd3d_remove_extension(VK_NV_OPTICAL_FLOW_EXTENSION_NAME, extensions,
++                    &device_info.enabledExtensionCount))
++    {
++        WARN("Vulkan initialization failed with optional optical flow, retrying without it.\n");
++        device->vk_info.NV_optical_flow = false;
++        vk_remove_struct(&device->device_info.features2, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_OPTICAL_FLOW_FEATURES_NV);
++        device->device_info.optical_flow_nv_features.opticalFlow = VK_FALSE;
++
++        if (FAILED(hr = vkd3d_select_queues(device, physical_device, &device_queue_info)))
++        {
++            vkd3d_free(extensions);
++            return hr;
++        }
++
++        device_info.pNext = device->device_info.features2.pNext;
++        device_info.queueCreateInfoCount = device_queue_info.vk_family_count;
+         vr = VK_CALL(vkCreateDevice(physical_device, &device_info, NULL, &vk_device));
+     }

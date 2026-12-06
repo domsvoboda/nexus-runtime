@@ -48,6 +48,11 @@ export async function writeFamilyManifest(runtime,{family,repository='domsvoboda
   if(!(await fs.lstat(path.join(root,'files/share',target.prefix))).isDirectory())throw Error('Managed default prefix is not a real directory');
   for(const file of ['proton',`files/${target.bin}/wine`,`files/${target.bin}/wineserver`])await fs.access(path.join(root,file),fs.constants.X_OK);
   // The receipt is packaging metadata for this family/architecture only.
+  if(metadata.features?.includes('uwp-launch-session-v1')){
+    const entry='files/share/xodus-nexus/compat/uwp-run';
+    if(arch!=='x64'||!files[entry])throw Error('Managed UWP session entry is missing or has the wrong architecture');
+    await fs.access(path.join(root,entry),fs.constants.X_OK);
+  }
   const identity={schema:1,family,sourceRepository,sourceCommit,arch,prefixSchema:1,sourceLockSha256,files,symlinks};
   const buildId=digest(JSON.stringify(identity));
   const manifest={...identity,buildId},bytes=JSON.stringify(manifest,null,2)+'\n';
