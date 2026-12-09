@@ -8,7 +8,7 @@
   "upstream": {
     "proton": "7d2df865ff88ea89171d1fe4cd02ec98d4099ef5",
     "wine": "d16a89943399599d1d08378cb11d03f621ddfefd",
-    "xgameruntime": "0b83b70ceaee0c0e11bb078ec87f4f44bcff2aee"
+    "xgameruntime": "42b744227799f14170267156f324c0669ffa1dc5"
   },
   "modules": {
     "dxvk": "9e57fa0b2c5b495ba1c890017d659935e5f1df65",
