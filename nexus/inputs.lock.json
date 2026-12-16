@@ -7,7 +7,7 @@
   "sdkArm64": "registry.gitlab.steamos.cloud/proton/steamrt4/sdk/arm64-llvm@sha256:3a8199ffdd54c51f47e1b0d059e6fe583745214043f1f8c2e2e18377e72a3776",
   "upstream": {
     "proton": "7d2df865ff88ea89171d1fe4cd02ec98d4099ef5",
-    "wine": "d16a89943399599d1d08378cb11d03f621ddfefd",
+    "wine": "9e1b158b072aa45e46e316b60cfac44dedeaed3b",
     "xgameruntime": "42b744227799f14170267156f324c0669ffa1dc5"
   },
   "modules": {
