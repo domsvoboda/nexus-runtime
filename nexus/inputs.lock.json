@@ -6,34 +6,31 @@
   "sdk": "registry.gitlab.steamos.cloud/proton/steamrt4/sdk/x86_64@sha256:6c1789cad862fd8ed9d46d71bbf8752bb7cb2336ab5e9680c0f0e3e7c88d77f1",
   "sdkArm64": "registry.gitlab.steamos.cloud/proton/steamrt4/sdk/arm64-llvm@sha256:3a8199ffdd54c51f47e1b0d059e6fe583745214043f1f8c2e2e18377e72a3776",
   "upstream": {
-    "proton": "7d2df865ff88ea89171d1fe4cd02ec98d4099ef5",
+    "proton": "9b2d233cff80aa4070bcd0b75eb784bee7d691e4",
     "wine": "9e1b158b072aa45e46e316b60cfac44dedeaed3b",
     "xgameruntime": "124e3fd4dcd8dffb4f2f1963f773500fff7b0c44"
   },
   "modules": {
     "dxvk": "9e57fa0b2c5b495ba1c890017d659935e5f1df65",
-    "vkd3d": "ba11b4a87a784f1f7fc0f1ec24e7cd2f9152582e",
-    "vkd3d-proton": "30b0eb9bc12dc9f40e1a33a2be8c87cf0846447b"
+    "vkd3d": "aac2ef0c4a7fbf25ed15fbf3a3aca7ef7618d68b",
+    "vkd3d-proton": "0959f0e49d67d28d02f3dcc529435dfbeefb5d1c"
   },
   "vkd3dAllocator": {
-    "commit": "30b0eb9bc12dc9f40e1a33a2be8c87cf0846447b",
+    "commit": "0959f0e49d67d28d02f3dcc529435dfbeefb5d1c",
     "file": "patches/vkd3d-proton-retro-allocator.patch",
     "sha256": "7f22c59056b5996d3795637e64550fc29302313b969cd2c8476495d07c742a78",
     "originalSources": {
-      "libs/vkd3d/command.c": "d8c5c2dbb805344788a2ee9d119392c582156c30c0d7d7bb22471c7fc74a078c",
-      "libs/vkd3d/vkd3d_private.h": "18c7b3d157816d2b980584b13bbc0fa48e31f44835c9bac168d21745b7f1cc6f"
+      "libs/vkd3d/command.c": "a256783fe1de393259818917c2b0ef1aed41f6204a505253453e93b3f6ad5f7e",
+      "libs/vkd3d/vkd3d_private.h": "c14b8431c50de7977268df2b653dd2441f1ebfe1a0a582e0e22825ee3042d175"
     },
     "expectedSources": {
-      "libs/vkd3d/command.c": "27c5ad1bd0cf68286e40dce7cfd9ecc3d0d22527757addf7466d5669b81e603c",
-      "libs/vkd3d/vkd3d_private.h": "b586e314797cfd15201d98f6e4a0b22b5f439c20c311716d93dd5ca1be000f0a"
+      "libs/vkd3d/command.c": "7f0ebbf17a253db705a7a4ae6ad5131d1d8fdb1274085ab8d08b96c38b1ff657",
+      "libs/vkd3d/vkd3d_private.h": "3ea4abc7f7890518e825bcf46274ed98f59cff2018a8231d80f77df031737a51"
     }
   },
   "vkd3dOcclusion": {
-    "commit": "30b0eb9bc12dc9f40e1a33a2be8c87cf0846447b",
-    "file": "patches/vkd3d-proton-occluded-present.patch",
-    "sha256": "f33ee004bef88aa4b21522adde2aa8246bffb46c227a36431bae5b11202b2938",
-    "originalSources": {"libs/vkd3d/swapchain.c": "c8346024d28af801997fd36df9cf16b82deb5fd3eb862edb3d37996a6ee70186"},
-    "expectedSources": {"libs/vkd3d/swapchain.c": "f95f67150871968ab29d6394c627ff81eb782bdedc1578d518e8f613a9ecdedd"}
+    "commit": "0959f0e49d67d28d02f3dcc529435dfbeefb5d1c",
+    "swapchainSha256": "f95f67150871968ab29d6394c627ff81eb782bdedc1578d518e8f613a9ecdedd"
   },
   "nghttp2": {
     "url": "https://github.com/nghttp2/nghttp2.git",
@@ -50,7 +47,7 @@
   },
   "requiresBackendVersion": "0.2.13",
   "fex": {
-    "commit": "727948a503f1d90fcfb08c4194a18fdeb3f6a6d0",
+    "commit": "efe2bb7c63733a9b8682913441e592119a0d3863",
     "file": "patches/fex-overcommit-release-order.patch",
     "sha256": "78fdcc43c148c9eb85aad8f80eb1e161d29169c93b4e5d8d529559268a479bdd",
     "originalSha256": "93338457a4d2cc8701f697af97244f58d94ca614251add174ee98f8c4532d113",
