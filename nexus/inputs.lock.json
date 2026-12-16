@@ -28,6 +28,13 @@
       "libs/vkd3d/vkd3d_private.h": "b586e314797cfd15201d98f6e4a0b22b5f439c20c311716d93dd5ca1be000f0a"
     }
   },
+  "vkd3dOcclusion": {
+    "commit": "30b0eb9bc12dc9f40e1a33a2be8c87cf0846447b",
+    "file": "patches/vkd3d-proton-occluded-present.patch",
+    "sha256": "f33ee004bef88aa4b21522adde2aa8246bffb46c227a36431bae5b11202b2938",
+    "originalSources": {"libs/vkd3d/swapchain.c": "c8346024d28af801997fd36df9cf16b82deb5fd3eb862edb3d37996a6ee70186"},
+    "expectedSources": {"libs/vkd3d/swapchain.c": "f95f67150871968ab29d6394c627ff81eb782bdedc1578d518e8f613a9ecdedd"}
+  },
   "nghttp2": {
     "url": "https://github.com/nghttp2/nghttp2.git",
     "commit": "85e300c79fb6dbcfa9c1013215c8710c1c2cd3d2",
