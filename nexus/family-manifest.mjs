@@ -14,7 +14,7 @@ const inventoryArch=target=>target.name==='arm64'?['aarch64','x86_64','i386']:['
 export function managedCriticalFiles(target){
   if(![...Object.values(targets)].includes(target))throw Error('Unsupported managed target layout');
   return Object.freeze(['proton',`files/${target.bin}/wine`,`files/${target.bin}/wineserver`,`files/${target.bin}/wine.nexus-original`,'XODUS_NEXUS_PATCH.json',
-    ...['PlayFabGameSave.dll','gaming-services-version.exe','package-registration.exe'].map(n=>'files/share/xodus-nexus/compat/'+n),
+    ...['PlayFabGameSave.dll','PlayFabGameSave.GDK.dll','gaming-services-version.exe','package-registration.exe'].map(n=>'files/share/xodus-nexus/compat/'+n),
     ...inventoryArch(target).flatMap(cpu=>['xgameruntime.dll','winhttp.dll','libnghttp2.dll'].map(n=>`files/lib/wine/${cpu}-windows/${n}`))]);
 }
 export async function writeFamilyManifest(runtime,{family,repository='domsvoboda/nexus-runtime',sourceRepository='domsvoboda/nexus-runtime',sourceCommit,sourceLockSha256,arch}){

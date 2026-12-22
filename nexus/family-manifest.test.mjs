@@ -14,7 +14,7 @@ const prefixes={x64:'files/share/default_pfx',arm64:'files/share/default_pfx_arm
 const bins={x64:'files/bin',arm64:'files/bin-arm64'};
 const peArchs={x64:['x86_64','i386'],arm64:['aarch64','x86_64','i386']};
 const criticalFiles=arch=>[`${bins[arch]}/wine`,`${bins[arch]}/wineserver`,`${bins[arch]}/wine.nexus-original`,
- ...['PlayFabGameSave.dll','gaming-services-version.exe','package-registration.exe'].map(n=>'files/share/xodus-nexus/compat/'+n),
+ ...['PlayFabGameSave.dll','PlayFabGameSave.GDK.dll','gaming-services-version.exe','package-registration.exe'].map(n=>'files/share/xodus-nexus/compat/'+n),
  ...peArchs[arch].flatMap(cpu=>['xgameruntime.dll','winhttp.dll','libnghttp2.dll'].map(n=>`files/lib/wine/${cpu}-windows/${n}`))];
 // Write one real target layout: ARM64 has bin-arm64 and default_pfx_arm64, and
 // the assembled metadata names that layout; x64 keeps its historical layout.
